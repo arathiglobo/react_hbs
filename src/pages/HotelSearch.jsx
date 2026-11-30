@@ -2119,6 +2119,9 @@ export default function HotelSearch({
           .slice(1)
           .join("-") ||
         "",
+      // GRN: the search session this card was priced from, so the room
+      // list refetches the same session's rates. Null for other suppliers.
+      supplierSessionId: hotel.supplierSessionId || null,
       nationality: nationalityCode,
       agentId: String(
         isAgentRole ? selfAgentId : agent
