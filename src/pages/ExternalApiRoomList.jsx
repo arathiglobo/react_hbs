@@ -164,6 +164,17 @@ const repricedHotelOrThrow = (resp) => {
   throw err;
 };
 
+/**
+ * Every adult of a searched room, for the IWTX / X3 re-check. The re-check used
+ * to send one adult whatever was searched. X3's contract token carries the adult
+ * count it was priced for; IWTX's does not, so it knows only the adults sent here.
+ */
+const repriceAdults = (room) =>
+  Array.from(
+    { length: Number(room?.adults) || room?.adultAges?.length || 1 },
+    (_, i) => ({ age: String(room?.adultAges?.[i] ?? 30) }),
+  );
+
 // ─── Hotels mapped across several suppliers ──────────────────────────────
 // /api/hotel-rooms/search returns ONE block per mapped supplier (hotel_mapping,
 // same master_hotel_id), each tagged with apiId / supplierHotelCode, and apiType
@@ -1672,6 +1683,33 @@ const ExternalApiRoomList = () => {
   const numRooms = (roomData?.payload?.rooms || []).length || 1;
   const isMultiRoom = numRooms > 1;
 
+  // IWTX (12) / X3 (15), rooms with different guests: each rate is priced for
+  // one of the rooms (rate.roomSrNo), so a room may only take its own rates.
+  // Rooms with the same guests keep the full list in every room, as before. So
+  // does a block whose rates name no room past the first: its supplier does
+  // not say which room a rate is for.
+  const searchedRoomsDiffer =
+    isMultiRoom &&
+    new Set(
+      (roomData?.payload?.rooms || []).map((r) =>
+        JSON.stringify([Number(r?.adults) || 0, (r?.childAges || []).map(Number)]),
+      ),
+    ).size > 1;
+  const blocksPricedPerRoom = new Set(
+    searchedRoomsDiffer
+      ? responseBlocks.filter((block) =>
+          (block?.roomCategories || []).some((c) =>
+            (c?.availableRates || []).some((r) => Number(r?.roomSrNo) > 1),
+          ),
+        )
+      : [],
+  );
+  const isRateOfAnotherRoom = (rate, roomSlotIndex) =>
+    ["12", "15"].includes(String(selectionApiIdOfRate(rate) || "")) &&
+    rate?.roomSrNo != null &&
+    blocksPricedPerRoom.has(blockOfRate(rate)) &&
+    Number(rate.roomSrNo) !== roomSlotIndex + 1;
+
   // Amount a rate card prints as its price (multi-room: the rate's total;
   // single room: rate × rooms, falling back to the total). All suppliers
   // put the MARKED-UP figure in these two fields, so the accordion header
@@ -2595,11 +2633,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
 
           const roomsArray = [
             {
-              adult: {
-                age: (
-                  payload.rooms?.[0]?.adultAges?.[0] ?? 30
-                ).toString(),
-              },
+              adult: repriceAdults(payload.rooms?.[0]),
               ...(childArr.length ? { child: childArr } : {}),
               roomTypeCode: rate.roomTypeCode,
               mealPlanCode: rate.mealPlanCode,
@@ -3199,13 +3233,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
               .filter((n) => Number(n) > 0)
               .map((age) => ({ age: String(age) }));
             return {
-              adult: {
-                age: (
-                  payload.rooms?.[i]?.adultAges?.[0] ??
-                  payload.rooms?.[0]?.adultAges?.[0] ??
-                  30
-                ).toString(),
-              },
+              adult: repriceAdults(payload.rooms?.[i] ?? payload.rooms?.[0]),
               ...(childArr.length ? { child: childArr } : {}),
               roomTypeCode: r.selectedRate?.roomTypeCode,
               mealPlanCode: r.selectedRate?.mealPlanCode,
@@ -3239,7 +3267,16 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
             const perRoomRequests = selectedRooms.map((r, i) => ({
               searchCriteria: {
                 roomConfiguration: {
-                  room: [{ ...buildRoomBlock(r, i), roomConfigurationId: 1 }],
+                  room: [
+                    {
+                      ...buildRoomBlock(r, i),
+                      // Rooms with different guests: the id the rate was
+                      // searched with, which X3 keeps in its contract token.
+                      roomConfigurationId: searchedRoomsDiffer
+                        ? r.selectedRate?.roomSrNo ?? 1
+                        : 1,
+                    },
+                  ],
                 },
                 ...baseSearchCriteria,
               },
@@ -4188,6 +4225,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                 }
                                 return rate.roomSrNo === roomSlotIndex + 1;
                               })
+                              // IWTX / X3, rooms with different guests: each
+                              // room shows only the rates priced for it.
+                              .filter((rate) => !isRateOfAnotherRoom(rate, roomSlotIndex))
                               // ATHARVA_V2 (apiId=22): each slot shows only its
                               // own room's rates, and once an earlier room is
                               // picked, only rates of the same rate group that
