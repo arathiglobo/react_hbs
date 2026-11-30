@@ -30,6 +30,7 @@ import {
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import toast from "react-hot-toast";
 import RoomCountSummary from "../../components/RoomCountSummary";
 import { getPaginationItems } from "../../utils/paginationItems";
@@ -808,6 +809,8 @@ const HotelBookingList = ({
 
   // Update confirmation status
   const updateConfirmationStatus = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     if (!bookingToUpdateStatus) return;
 
     // Agent LPO is required — show inline error, keep the modal open.
@@ -861,6 +864,8 @@ const HotelBookingList = ({
 
   // Confirm booking API call
   const confirmBooking = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     if (!bookingToConfirm) return;
 
     try {

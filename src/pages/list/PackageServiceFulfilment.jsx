@@ -16,7 +16,8 @@
 //     per day, while backend package.service-fulfilment.itinerary.enabled is
 //     on (the backend sends no itinerary lines otherwise): book the day by
 //     hand, or mark it "Not needed" with a reason.
-// Agents see only the statuses (never a supplier or a cost). When the last
+// Agents see only the statuses (never a supplier, a cost or a service's own
+// price: a package shows agents its total only). When the last
 // service is confirmed the booking is Confirmed (backend). Rejecting the
 // whole booking uses the existing /fulfilment/{id}/reject.
 //
@@ -29,6 +30,7 @@ import { Modal, Button, Table, Form, Spinner, Badge } from "react-bootstrap";
 import { toast } from "react-hot-toast";
 import { FaCar, FaChevronDown, FaHotel, FaPlane, FaTicketAlt } from "react-icons/fa";
 import axiosInstance from "../../components/AxiosInstance";
+import { isAgentLogin } from "../../utils/supplierDisplay";
 
 const BASE = "/api/v1/package-booking/service-fulfilment";
 const REJECT_BASE = "/api/v1/package-booking/fulfilment";
@@ -304,6 +306,7 @@ const ServiceSection = ({
   embedded,
 }) => {
   const summary = tracked ? sectionSummary(summaryLines || lines) : null;
+  const hideRates = isAgentLogin();
   const [open, setOpen] = useState(!collapsible);
   const [opened, setOpened] = useState(!collapsible);
   const toggle = () => {
@@ -380,9 +383,11 @@ const ServiceSection = ({
           <tr>
             <th>{isHotel ? "Hotel" : "Service"}</th>
             {isHotel && <th style={{ width: 110 }}>Hotel ID</th>}
-            <th className="text-end" style={{ width: 150 }}>
-              {isHotel ? "Per Pax Rate" : "Rate"}
-            </th>
+            {!hideRates && (
+              <th className="text-end" style={{ width: 150 }}>
+                {isHotel ? "Per Pax Rate" : "Rate"}
+              </th>
+            )}
             {tracked && <th style={{ width: 170, paddingLeft: 20 }}>Status</th>}
             {admin && <th style={{ width: 280, paddingLeft: 20 }}>Supplier</th>}
           </tr>
@@ -397,12 +402,14 @@ const ServiceSection = ({
                 )}
               </td>
               {isHotel && <td>{line.agentSupplierHotel ? "—" : line.hotelId ?? "—"}</td>}
-              <td className="text-end">
-                {money(line.rate || 0, line.currency)}
-                {isHotel && line.agentSupplierHotel && (
-                  <div className="small text-muted">Whole stay</div>
-                )}
-              </td>
+              {!hideRates && (
+                <td className="text-end">
+                  {money(line.rate || 0, line.currency)}
+                  {isHotel && line.agentSupplierHotel && (
+                    <div className="small text-muted">Whole stay</div>
+                  )}
+                </td>
+              )}
               {tracked && (
                 <td style={{ paddingLeft: 20 }}>
                   <StatusBadge
@@ -1871,7 +1878,7 @@ const BookTransferCard = ({
                 <strong>{line.name}</strong>
                 {line.dayDate && <span className="text-muted">{line.dayDate}</span>}
                 {line.flightNumber && <span className="text-muted">· Flight {line.flightNumber}</span>}
-                {line.serviceType === "TRANSFER" && line.rate != null && (
+                {line.serviceType === "TRANSFER" && line.rate != null && !isAgentLogin() && (
                   <span className="text-muted">· {money(line.rate, line.currency)}</span>
                 )}
                 {tracked && (

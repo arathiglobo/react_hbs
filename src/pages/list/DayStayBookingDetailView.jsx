@@ -51,6 +51,7 @@ import {
 } from "react-icons/fa";
 import { toast } from "react-hot-toast";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import {
@@ -673,6 +674,8 @@ export default function DayStayBookingDetailView() {
   // button when credit is fine, and (b) the post-payment resume effect
   // after the operator pays through the gateway picker.
   const runReconfirm = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     if (!bookingId) return;
     try {
       setConfirmingBooking(true);
@@ -728,6 +731,8 @@ export default function DayStayBookingDetailView() {
   // Missing agentId/amount or a credit-check API error fail OPEN to the
   // legacy direct reconfirm so the operator is never trapped.
   const confirmBooking = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     const isVoucherLaterBooking =
       (selected?.bookingConfirmation || "") === "Book Now & Voucher later";
     const isOnRequestReconfirmStep = isOnRequestRoom && !isOnRequestPending;

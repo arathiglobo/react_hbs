@@ -42,6 +42,7 @@ import AddOnServicesPanel, {
   buildAddOnLineItemsForPayload,
 } from "../../../components/AddOnServicesPanel";
 import axiosInstance from "../../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../../utils/supplierBookingAccess";
 import toast from "react-hot-toast";
 import { REFUND_NON_REFUNDABLE, refundLabelText } from "../../../utils/refundLabel";
 import { packageCutoffDay } from "../../../utils/rateDeadline";
@@ -1249,6 +1250,8 @@ const MakePkgBookingPageV2 = () => {
 
   // Confirm and submit booking
   const confirmBooking = async () => {
+    // Supplier logins stop here: the booking is never sent.
+    if (blockSupplierBooking()) return;
     setIsSubmitting(true);
     try {
       const hotels = getHotels();

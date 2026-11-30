@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { Row, Col, Form, Modal, Button, Table } from "react-bootstrap";
 import axiosInstance from "../../../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../../../utils/supplierBookingAccess";
 import { toast } from "react-hot-toast";
 import { useNavigate, useLocation } from "react-router-dom";
 import { supplierPayloadFields } from "../supplierHotels";
@@ -130,13 +131,6 @@ const PaxInformation = forwardRef(({
   onFinish,
   packageData,
   totalPrice,
-  // Component parts of `totalPrice` from computePackageTotal() (see
-  // packageTotal.js), supplied by the page that owns the maths. Only used to
-  // itemise the Order Summary's "Rate Split" so the operator can see the
-  // meal-plan add-on inside the selling price rather than having to trust a
-  // single lump sum. Optional — the split degrades to the old single row when
-  // it isn't passed.
-  priceBreakdown,
   // When set, the submit button performs an amendment (PUT) on the
   // existing booking instead of creating a new one (POST).
   editingBookingId,
@@ -583,6 +577,8 @@ const PaxInformation = forwardRef(({
   };
 
   const handleSubmitBooking = async () => {
+    // Supplier logins stop here: the booking is never sent.
+    if (blockSupplierBooking()) return;
     try {
       setIsSubmitting(true);
 
@@ -1392,7 +1388,7 @@ const PaxInformation = forwardRef(({
       {/* Order Summary Modal — laid out to match HotelBookingPage.jsx's
           "Confirm Your Booking" popup (red primary header, compact single
           bordered card body with dates / lead / cancellation / payment /
-          payable / rate-split / policies-accepted / review note, split
+          payable / total price / policies-accepted / review note, split
           Cancel + Confirm footer). Field mapping is package-appropriate:
           hotel name → package name, address → destination country,
           check-in / check-out → travel date + duration, rooms/nights →
@@ -1812,72 +1808,28 @@ const PaxInformation = forwardRef(({
                 </Row>
 
                 <div className="mt-1 p-2 bg-white border rounded">
-                  <h6 className="fw-bold mb-1">Rate Split</h6>
-                  {/* Itemised components of the selling price. The
-                      accommodation row is the selected hotel's pax-scaled rate
-                      (or, if no hotel was picked, the package's own rate) —
-                      never both, they are the same PackageRates money. A live
-                      supplier hotel is the exception: it is charged on top of
-                      the package rate, so both are listed. Meal plan / cab /
-                      activity are genuine extras and only appear when they
-                      carry a charge. */}
-                  {priceBreakdown && (
-                    <>
-                      {priceBreakdown.supplierHotelSelected ? (
-                        <>
-                          <div className="d-flex justify-content-between text-muted small">
-                            <span>Package rate</span>
-                            <span>{formatPrice(priceBreakdown.packageRate)}</span>
-                          </div>
-                          <div className="d-flex justify-content-between text-muted small">
-                            <span>Hotel</span>
-                            <span>{formatPrice(priceBreakdown.supplierHotel)}</span>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="d-flex justify-content-between text-muted small">
-                          <span>
-                            {priceBreakdown.hotelSelected
-                              ? "Accommodation"
-                              : "Package rate"}
-                          </span>
-                          <span>{formatPrice(priceBreakdown.accommodation)}</span>
-                        </div>
-                      )}
-                      {priceBreakdown.mealPlan > 0 && (
-                        <div className="d-flex justify-content-between text-muted small">
-                          <span>
-                            Meal plan
-                            {bookingData?.selections?.selectedMealPlan?.label
-                              ? ` (${bookingData.selections.selectedMealPlan.label})`
-                              : ""}
-                          </span>
-                          <span>{formatPrice(priceBreakdown.mealPlan)}</span>
-                        </div>
-                      )}
-                      {priceBreakdown.cab > 0 && (
-                        <div className="d-flex justify-content-between text-muted small">
-                          <span>Cab</span>
-                          <span>{formatPrice(priceBreakdown.cab)}</span>
-                        </div>
-                      )}
-                      {priceBreakdown.activity > 0 && (
-                        <div className="d-flex justify-content-between text-muted small">
-                          <span>Activity</span>
-                          <span>{formatPrice(priceBreakdown.activity)}</span>
-                        </div>
-                      )}
-                    </>
-                  )}
-                  <div className="d-flex justify-content-between">
-                    <span>AED</span>
-                    <span>{formatPrice(totalPrice)}</span>
-                  </div>
-                  {tdNum > 0 && (
+                  <h6 className="fw-bold mb-1">Total Price</h6>
+                  {/* The total only. A package never shows the price of its
+                      parts (hotel, meal plan, cab, activity); the picked meal
+                      plan is named without its price. Tourism Dirham is a tax
+                      on top of the package price, so it keeps its own line. */}
+                  {bookingData?.selections?.selectedMealPlan?.label && (
                     <div className="d-flex justify-content-between">
-                      <span>Tourism Dirhams</span>
-                      <span>{formatPrice(tdNum)}</span>
+                      <span>Meal Plan</span>
+                      <span>{bookingData.selections.selectedMealPlan.label}</span>
                     </div>
+                  )}
+                  {tdNum > 0 && (
+                    <>
+                      <div className="d-flex justify-content-between">
+                        <span>Package price</span>
+                        <span>{formatPrice(totalPrice)}</span>
+                      </div>
+                      <div className="d-flex justify-content-between">
+                        <span>Tourism Dirhams</span>
+                        <span>{formatPrice(tdNum)}</span>
+                      </div>
+                    </>
                   )}
                   <hr className="my-1" />
                   <div className="d-flex justify-content-between fw-bold">

@@ -21,6 +21,7 @@ import {
   FaCheckCircle,
 } from "react-icons/fa";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking, isSupplierLogin } from "../../utils/supplierBookingAccess";
 import { createAmendmentLink } from "../../utils/amendmentLink";
 import Sidebar from "../../components/Sidebar";
 import Topbar from "../../components/TopBar";
@@ -332,7 +333,7 @@ export default function LongStayBookingPage() {
     );
     setRooms(initialRooms);
 
-    axiosInstance
+    if (!isSupplierLogin()) axiosInstance
       .get("/api/agent?activeOnly=true")
       .then((res) => setAgents(res.data || []))
       .catch(() => {});
@@ -700,6 +701,8 @@ export default function LongStayBookingPage() {
   };
 
   const confirmBooking = async () => {
+    // Supplier logins stop here: the booking is never sent.
+    if (blockSupplierBooking()) return;
     try {
       setSubmitting(true);
       // Lead Passenger card is hidden — derive primary-guest fields

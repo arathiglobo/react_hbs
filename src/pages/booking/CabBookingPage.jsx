@@ -24,6 +24,7 @@ import {
   FaClock,
 } from "react-icons/fa";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking, isSupplierLogin } from "../../utils/supplierBookingAccess";
 import Select from "react-select";
 import { toast } from "react-hot-toast";
 import Sidebar from "../../components/Sidebar";
@@ -194,8 +195,11 @@ const CabBookingPage = () => {
   const isAgentRoleOnLoad = activeRoleOnLoad
     ? activeRoleOnLoad === "AGENT"
     : storedRolesOnLoad.includes("AGENT") && !storedRolesOnLoad.includes("ADMIN");
-  const selectedAgentId =
-    searchCriteria?.agentId != null && searchCriteria.agentId !== ""
+  // A Supplier login has no agent: never one another login left in storage.
+  const isSupplier = isSupplierLogin();
+  const selectedAgentId = isSupplier
+    ? ""
+    : searchCriteria?.agentId != null && searchCriteria.agentId !== ""
       ? String(searchCriteria.agentId)
       : sessionStorage.getItem("makeYourOwnPackageAgentId") ||
         localStorage.getItem("makeYourOwnPackageAgentId") ||
@@ -877,7 +881,7 @@ const CabBookingPage = () => {
       return;
     }
 
-    if (!selectedAgentId) {
+    if (!isSupplier && !selectedAgentId) {
       toast.error("Agent is required for cab booking.");
       return;
     }
@@ -1124,6 +1128,8 @@ const CabBookingPage = () => {
   // the Order Summary modal. Mirrors HotelBookingPage.jsx's confirmBooking.
   const submitBooking = async () => {
     if (!pendingPayload) return;
+    // Supplier logins stop here: the booking is never sent.
+    if (blockSupplierBooking()) return;
     setIsSubmitting(true);
     try {
       // An i'way booking makes several i'way calls in a row (check time,

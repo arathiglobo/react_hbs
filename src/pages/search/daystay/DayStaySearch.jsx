@@ -44,6 +44,7 @@ import {
   dayStayCheckOutDate,
 } from "../../../utils/dayStayApiHotels";
 import { isAgentLogin } from "../../../utils/supplierDisplay";
+import { isSupplierLogin } from "../../../utils/supplierBookingAccess";
 import "../../../styles/HotelSearch.css";
 
 // Bars in the Budget price chart — the same count Last Minute uses and
@@ -258,6 +259,10 @@ export default function DayStaySearch() {
   const isAgentRole = activeRole
     ? activeRole === "AGENT"
     : storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN");
+
+  // A Supplier login has no agent: the picker is hidden and the search runs
+  // without one.
+  const isSupplier = isSupplierLogin();
 
   // Logged-in agent's name — for agent logins the booking is done by the
   // agent themselves, so the "Booking Done By Employee" picker is hidden and
@@ -676,7 +681,7 @@ export default function DayStaySearch() {
 
   useEffect(() => {
     loadInitialCountries();
-    loadAgents();
+    if (!isSupplier) loadAgents();
   }, []);
 
   // Agent credit balance lookup — same endpoint as HotelSearch.
@@ -801,7 +806,7 @@ export default function DayStaySearch() {
     if (!checkInDate) e.checkInDate = "Check-in date is required";
     // Time-window validation removed — Day Stay search returns every
     // hotel with a contract for the date, regardless of hourly window.
-    if (!isAgentRole && !agent) e.agent = "Agent is required";
+    if (!isAgentRole && !isSupplier && !agent) e.agent = "Agent is required";
     if (totalAdults < 1) e.adults = "At least one adult required";
     return e;
   };
@@ -825,7 +830,7 @@ export default function DayStaySearch() {
         checkIn: checkInDate,
         checkOut: dayStayCheckOutDate(checkInDate),
         rooms,
-        agentId: (isAgentRole ? selfAgentId : agent) || 1,
+        agentId: (isAgentRole ? selfAgentId : agent) || (isSupplier ? null : 1),
       }),
       (rows) => {
         if (isCurrent()) setApiHotels(rows.map(toDayStayHotelRow));
@@ -932,7 +937,7 @@ export default function DayStaySearch() {
       // tells the backend "no time filter".
       const payload = {
         destinationCityId: selectedDestination?.value || null,
-        agentId: Number(agent),
+        agentId: isSupplier ? null : Number(agent),
         nationalityCode: selectedNationality?.code || null,
         checkInDate,
         // Backend still consumes single numbers — derive from rooms[].
@@ -1294,7 +1299,7 @@ export default function DayStaySearch() {
                     pattern. */}
                 <Row className="g-4">
                   {/* 1. Agent */}
-                  {!isAgentRole && (
+                  {!isAgentRole && !isSupplier && (
                   <Col lg={4} md={6}>
                     <Form.Group>
                       <Form.Label className="fw-semibold text-dark">

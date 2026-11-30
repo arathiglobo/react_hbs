@@ -544,7 +544,6 @@ const PackageCheckout = () => {
                       onFinish={handleFinish}
                       packageData={packageData}
                       totalPrice={totalPrice}
-                      priceBreakdown={priceBreakdown}
                       editingBookingId={editingBookingId}
                       parentBookingCode={parentBookingCode}
                     />
@@ -706,26 +705,19 @@ const PackageCheckout = () => {
 
                   {/* Total Price — renders `totalPrice`, i.e. the identical
                       figure PackageBooking's sidebar showed on step 1 and the
-                      one posted on /book. Meal plan is called out underneath
-                      exactly as it is there. */}
+                      one posted on /book. The total only, never its parts: the
+                      meal plan is named underneath without its price, which is
+                      already inside the total. */}
                   <div className="price-sidebar-card">
                     <div className="price-sidebar-label">Total Price</div>
                     <div className="price-sidebar-amount">
                       {formatPackageAmount(totalPrice)}
                     </div>
                     <div className="price-sidebar-sub">AED</div>
-                    {priceBreakdown.supplierHotelSelected && (
-                      <div className="price-sidebar-mealplan">
-                        Package rate AED{" "}
-                        {formatPackageAmount(priceBreakdown.packageRate)} + Hotel
-                        AED {formatPackageAmount(priceBreakdown.supplierHotel)}
-                      </div>
-                    )}
                     {bookingData.selections?.selectedMealPlan && (
                       <div className="price-sidebar-mealplan">
-                        +{" "}
-                        {bookingData.selections.selectedMealPlan.label} meal
-                        plan · AED {formatPackageAmount(priceBreakdown.mealPlan)}
+                        Meal Plan{" "}
+                        {bookingData.selections.selectedMealPlan.label}
                       </div>
                     )}
                   </div>

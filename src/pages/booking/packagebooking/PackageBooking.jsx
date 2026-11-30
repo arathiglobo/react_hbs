@@ -167,7 +167,8 @@ const PackageBooking = () => {
     searchParams: {
       packageId: id,
       travelDate: initialTravelDate,
-      // The searched departure day (yyyy-MM-dd). The Hotels step then accepts
+      // The package's departure day (yyyy-MM-dd): the searched arrival plus the
+      // package's own nights, set by PackageSearch. The Hotels step then accepts
       // a rate whose validity overlaps the stay, the same rule the package
       // search used to list this package.
       departureDate: toIsoDate(searchContext.departureDateTime) || "",
@@ -697,14 +698,10 @@ const PackageBooking = () => {
         : "");
     return resolveImageUrl(raw);
   })();
+  // Names only: a package never shows the price of its parts (hotel, meal
+  // plan, …) to the agent or the passenger, just the total.
   const overviewHotelLines = (bookingData.selections?.selectedHotels || [])
-    .map((h) => {
-      const name = h.hotelName || `Hotel #${h.hotelId || ""}`;
-      const rate = Number(h.totalRateWithMarkup || 0);
-      return rate > 0
-        ? `${name} — AED ${formatPackageAmount(rate)}`
-        : name;
-    });
+    .map((h) => h.hotelName || `Hotel #${h.hotelId || ""}`);
   const overviewMealPlanLabel =
     bookingData.selections?.selectedMealPlan?.label || "";
   const overviewItinerary = Array.isArray(packageView?.itineraries)
@@ -755,37 +752,11 @@ const PackageBooking = () => {
     },
     {
       title: "Meal Plan",
-      rows: [
-        [
-          "Plan",
-          overviewMealPlanLabel
-            ? `${overviewMealPlanLabel} — AED ${formatPackageAmount(
-                priceBreakdown.mealPlan,
-              )}`
-            : "Not selected",
-        ],
-      ],
+      rows: [["Plan", overviewMealPlanLabel || "Not selected"]],
     },
     {
       title: "Pricing (AED)",
-      rows: [
-        ...(priceBreakdown.supplierHotelSelected
-          ? [
-              ["Package rate", formatPackageAmount(priceBreakdown.packageRate)],
-              ["Hotel", formatPackageAmount(priceBreakdown.supplierHotel)],
-            ]
-          : [["Accommodation", formatPackageAmount(priceBreakdown.accommodation)]]),
-        ...(priceBreakdown.mealPlan > 0
-          ? [["Meal plan", formatPackageAmount(priceBreakdown.mealPlan)]]
-          : []),
-        ...(priceBreakdown.cab > 0
-          ? [["Cab", formatPackageAmount(priceBreakdown.cab)]]
-          : []),
-        ...(priceBreakdown.activity > 0
-          ? [["Activity", formatPackageAmount(priceBreakdown.activity)]]
-          : []),
-        ["Total", formatPackageAmount(totalPrice)],
-      ],
+      rows: [["Total", formatPackageAmount(totalPrice)]],
     },
   ];
   // Rich-HTML email body — POSTed to /api/v1/package-booking/send-overview,
@@ -934,15 +905,13 @@ const PackageBooking = () => {
     if (isSending) return;
     setIsSending(true);
     try {
-      // Selected-hotel snapshot for the PDF's Accommodation table. Rate
-      // reads from `totalRateWithMarkup` (what the Total Price sidebar
-      // shows) so the PDF number matches what the operator was seeing.
+      // Selected-hotel snapshot for the PDF's Accommodation table. The PDF
+      // prints only totalPrice; the rate is never printed on its own.
       const pdfHotels = (bookingData.selections?.selectedHotels || [])
         .map((h) => ({
           hotelId: h?.hotelId ?? null,
           hotelName: h?.hotelName || null,
           hotelRate: Number(h?.totalRateWithMarkup) || 0,
-          // Lets the PDF list the package rate as its own row. Not printed.
           ...(h?.supplier ? { supplier: h.supplier } : {}),
         }));
       const payload = {
@@ -1060,7 +1029,6 @@ const PackageBooking = () => {
                         onFinish={handleFinish}
                         packageData={packageData}
                         totalPrice={totalPrice}
-                        priceBreakdown={priceBreakdown}
                         editingBookingId={editingBookingId}
                         parentBookingCode={parentBookingCode}
                       />;
@@ -1279,28 +1247,19 @@ const PackageBooking = () => {
                   so the sidebar no longer duplicates it. The Total Price card
                   below is now the first sidebar item. */}
 
-              {/* Total Price — the headline number, with the meal-plan add-on
-                  called out underneath once one is picked so the operator can
-                  see what stacked on top of the accommodation rate. */}
+              {/* Total Price — the total only, never its parts. The picked meal
+                  plan is named underneath without its price. */}
               <div className="price-sidebar-card">
                 <div className="price-sidebar-label">Total Price</div>
                 <div className="price-sidebar-amount">
                   {formatPackageAmount(totalPrice)}
                 </div>
                 <div className="price-sidebar-sub">AED</div>
-                {priceBreakdown.supplierHotelSelected && (
-                  <div className="price-sidebar-mealplan">
-                    Package rate AED {formatPackageAmount(priceBreakdown.packageRate)}
-                    {" "}+ Hotel AED {formatPackageAmount(priceBreakdown.supplierHotel)}
-                  </div>
-                )}
                 {/* Meal plan line — only shown once one is picked on the
-                    Hotels tab, so the operator can see what's stacked on
-                    top of the hotel rate at a glance. */}
+                    Hotels tab. */}
                 {bookingData.selections.selectedMealPlan && (
                   <div className="price-sidebar-mealplan">
-                    + {bookingData.selections.selectedMealPlan.label} meal plan · AED{" "}
-                    {formatPackageAmount(priceBreakdown.mealPlan)}
+                    Meal Plan {bookingData.selections.selectedMealPlan.label}
                   </div>
                 )}
               </div>

@@ -32,6 +32,7 @@ import AgentCreditBalance from "../../../components/AgentCreditBalance";
 import DateInput from "../../../components/DateInput";
 import "../../../styles/HotelSearch.css";
 import { isAgentLogin } from "../../../utils/supplierDisplay";
+import { isSupplierLogin } from "../../../utils/supplierBookingAccess";
 
 // ─────────────────────────────────────────────
 // Counter — same +/- counter as HotelSearch.jsx.
@@ -222,6 +223,10 @@ export default function StudentSearch() {
   const isAgentRole = activeRole
     ? activeRole === "AGENT"
     : storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN");
+
+  // A Supplier login has no agent: the picker is hidden and the search runs
+  // without one.
+  const isSupplier = isSupplierLogin();
 
   // Logged-in agent's name — for agent logins the booking is done by the
   // agent themselves, so the "Booking Done By Employee" picker is hidden and
@@ -537,7 +542,7 @@ export default function StudentSearch() {
         /* silent */
       }
     })();
-    (async () => {
+    if (!isSupplier) (async () => {
       try {
         const { data } = await axiosInstance.get("/api/agent?activeOnly=true");
         const list = Array.isArray(data) ? data : data?.content || [];
@@ -582,7 +587,7 @@ export default function StudentSearch() {
     if (!selectedNationality) e.nationality = "Required";
     if (!checkIn) e.checkIn = "Required";
     if (!checkOut) e.checkOut = "Required";
-    if (!isAgentRole && !agent) e.agent = "Required";
+    if (!isAgentRole && !isSupplier && !agent) e.agent = "Required";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -614,7 +619,7 @@ export default function StudentSearch() {
       // filter and returns the agent's contracted hotels instead of nothing.
       const effectiveAgentId = isAgentRole ? selfAgentId : agent;
       const payload = {
-        agentId: Number(effectiveAgentId),
+        agentId: isSupplier ? null : Number(effectiveAgentId),
         checkIn,
         checkOut,
         destinationCityId: selectedDestination.value,
@@ -843,7 +848,7 @@ export default function StudentSearch() {
                   HotelSearch's pattern. */}
               <Row className="g-4">
                 {/* 1. Agent */}
-                {!isAgentRole && (
+                {!isAgentRole && !isSupplier && (
                   <Col lg={4} md={6}>
                     <Form.Group>
                       <Form.Label className="fw-semibold text-dark">

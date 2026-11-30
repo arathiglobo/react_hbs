@@ -14,6 +14,7 @@ import Select from "react-select";
 import axiosInstance from "../../components/AxiosInstance";
 import AgentBalanceDisplay from "../../components/AgentBalanceDisplay";
 import AgentSelect from "../../components/AgentSelect";
+import { isSupplierLogin, SUPPLIER_CART_ID } from "../../utils/supplierBookingAccess";
 import AdvertisementCarousel from "../../components/AdvertisementCarousel";
 import { getUserId, getUserName, setUserId } from "../../utils/authSession";
 import {
@@ -149,7 +150,8 @@ const prefetchCombinedResults = (criteria) => {
         ? [destinationCityId]
         : [];
 
-  const agentIdFinal = agent || 1;
+  // A Supplier login has no agent; it is never priced as agent 1.
+  const agentIdFinal = agent || (isSupplierLogin() ? "" : 1);
 
   const childAgeNums =
     childAges && childAges.length > 0
@@ -312,6 +314,10 @@ export default function MakeUrOwnPackageV2() {
     ? activeRole === "AGENT"
     : storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN");
 
+  // A Supplier login has no agent: the picker is hidden and the search runs
+  // without one.
+  const isSupplier = isSupplierLogin();
+
   const [nationalityList, setNationalityList] = useState([]);
   const [selectedNationality, setSelectedNationality] = useState(null);
   const [destinationOptions, setDestinationOptions] = useState([]);
@@ -461,7 +467,7 @@ export default function MakeUrOwnPackageV2() {
 
   useEffect(() => {
     countryList();
-    agentList();
+    if (!isSupplier) agentList();
   }, []);
 
   const addDestination = () => {
@@ -498,7 +504,7 @@ export default function MakeUrOwnPackageV2() {
       newErrors.travelDate = "Travel Date is required";
     }
 
-    if (!isAgentRole && !agent) {
+    if (!isAgentRole && !isSupplier && !agent) {
       newErrors.agent = "Agent is required";
     }
 
@@ -563,6 +569,8 @@ export default function MakeUrOwnPackageV2() {
     if (selectedAgent) {
       sessionStorage.setItem("makeYourOwnPackageAgentId", selectedAgent);
       localStorage.setItem("makeYourOwnPackageAgentId", selectedAgent);
+    } else if (isSupplier) {
+      sessionStorage.setItem("makeYourOwnPackageAgentId", SUPPLIER_CART_ID);
     }
 
     // Store travel date in sessionStorage for use in booking page
@@ -751,7 +759,7 @@ export default function MakeUrOwnPackageV2() {
                     </Form.Group>
                   </Col>
 
-                  {!isAgentRole && (
+                  {!isAgentRole && !isSupplier && (
                   <Col lg={3} md={6}>
                     <Form.Group>
                       <Form.Label className="fw-semibold text-dark">

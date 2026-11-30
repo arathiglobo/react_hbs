@@ -24,6 +24,7 @@ import TopBar from "../../components/TopBar";
 import AgentBalanceDisplay from "../../components/AgentBalanceDisplay";
 import "../../styles/HotelBookingPage.css";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import toast from "react-hot-toast";
 import { toLocalDateTime } from "../../utils/dateUtils";
 import RefundBadge from "../../components/RefundBadge";
@@ -816,6 +817,8 @@ export default function LastMinuteBookingForm() {
   // and on success redirect to the new last-minute booking list page.
   const handleConfirmFromModal = async () => {
     setError(null);
+    // Supplier logins stop here: the booking is never sent.
+    if (blockSupplierBooking()) return;
 
     if (!acceptedTerms || !acceptedCancellations) {
       toast.error("Please accept Terms & Conditions and Cancellation Policies to continue booking.");

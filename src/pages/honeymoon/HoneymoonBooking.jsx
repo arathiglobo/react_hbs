@@ -24,6 +24,7 @@ import Swal from "sweetalert2";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import { escapeHtml } from "../../utils/safeHtml";
 
 const PAYMENT_MODES = ["Cash", "Card", "UPI", "Online", "Net Banking"];
@@ -373,6 +374,8 @@ const HoneymoonBooking = () => {
   };
 
   const confirmAndSave = async () => {
+    // Supplier logins stop here: the booking is never sent.
+    if (blockSupplierBooking()) return;
     if (!policyAccepted) {
       toast.error("Please accept Terms & Conditions and Cancellation Policies to continue booking.");
       return;

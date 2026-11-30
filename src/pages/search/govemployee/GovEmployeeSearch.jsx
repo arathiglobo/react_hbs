@@ -36,6 +36,7 @@ import AgentCreditBalance from "../../../components/AgentCreditBalance";
 import DateInput from "../../../components/DateInput";
 import "../../../styles/HotelSearch.css";
 import { isAgentLogin } from "../../../utils/supplierDisplay";
+import { isSupplierLogin } from "../../../utils/supplierBookingAccess";
 
 // ─────────────────────────────────────────────
 // Counter — inlined copy of the same widget defined in HotelSearch.jsx
@@ -260,6 +261,10 @@ export default function GovEmployeeSearch() {
   const isAgentRole = activeRole
     ? activeRole === "AGENT"
     : storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN");
+
+  // A Supplier login has no agent: the picker is hidden and the search runs
+  // without one.
+  const isSupplier = isSupplierLogin();
 
   // Logged-in agent's name — for agent logins the booking is done by the
   // agent themselves, so the "Booking Done By Employee" picker is hidden and
@@ -592,7 +597,7 @@ export default function GovEmployeeSearch() {
       }
     })();
 
-    (async () => {
+    if (!isSupplier) (async () => {
       try {
         const { data } = await axiosInstance.get("/api/agent?activeOnly=true");
         const list = Array.isArray(data) ? data : data?.content || [];
@@ -636,7 +641,7 @@ export default function GovEmployeeSearch() {
     if (!selectedNationality) e.nationality = "Nationality is required";
     if (!checkIn) e.checkIn = "Check-in is required";
     if (!checkOut) e.checkOut = "Check-out is required";
-    if (!isAgentRole && !agent) e.agent = "Agent is required";
+    if (!isAgentRole && !isSupplier && !agent) e.agent = "Agent is required";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -902,7 +907,7 @@ export default function GovEmployeeSearch() {
                 <Row className="g-4">
                   {/* 1. Agent — hidden for agent-role logins (booking is
                        forced to the logged-in agent by the backend). */}
-                  {!isAgentRole && (
+                  {!isAgentRole && !isSupplier && (
                     <Col lg={4} md={6}>
                       <Form.Group>
                         <Form.Label className="fw-semibold text-dark">

@@ -51,6 +51,7 @@ import {
 } from "react-icons/fa";
 import { toast } from "react-hot-toast";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import {
@@ -61,6 +62,7 @@ import {
   supplierStatusLabel,
 } from "../booking/packagebooking/supplierHotels";
 import { useFeatureFlag } from "../../config/FeatureFlagsContext";
+import { isAgentLogin } from "../../utils/supplierDisplay";
 import {
   FulfilmentStatusBadge,
   SupplierFulfilmentCell,
@@ -509,6 +511,9 @@ export default function PackageBookingDetailView() {
   // shown (flag off: exactly as before).
   const showSupplierColumn =
     adminConfirmation && !serviceFulfilment && canSeeSupplierNames() && isTracked(fulfilment);
+  // A package shows agents its total only, never the price of its parts (hotel,
+  // meal plan, transfer, activity). Admin and staff still see the parts.
+  const hidePriceParts = isAgentLogin();
 
   // CC Avenue post-payment resume — mirrors BookingDetailedView.jsx (hotel
   // reconfirm) and PackageCheckout.jsx (package create). CC Avenue's
@@ -774,6 +779,8 @@ export default function PackageBookingDetailView() {
   // we re-fetch so the buttons switch to the final Voucher / Invoice, and so
   // the History modal picks up the freshly-captured reconfirm location + IP.
   const confirmReconfirmBooking = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     if (!bookingId) return;
     // "Card" booking with the card-via-gateway switch on: pay through the
     // gateway (same picker as the insufficient-credit path) instead of the
@@ -1826,12 +1833,14 @@ export default function PackageBookingDetailView() {
                           <tr>
                             <th>Hotel</th>
                             <th style={{ width: 110 }}>Hotel ID</th>
-                            <th
-                              className="text-end"
-                              style={{ width: 160 }}
-                            >
-                              Per Pax Rate
-                            </th>
+                            {!hidePriceParts && (
+                              <th
+                                className="text-end"
+                                style={{ width: 160 }}
+                              >
+                                Per Pax Rate
+                              </th>
+                            )}
                             {showSupplierColumn && (
                               <th style={{ width: 280, paddingLeft: 28 }}>Supplier</th>
                             )}
@@ -1854,19 +1863,21 @@ export default function PackageBookingDetailView() {
                                       : "—"
                                     : hotel.hotelId}
                                 </td>
-                                <td className="text-end">
-                                  {hotel.currency || "AED"}{" "}
-                                  {parseFloat(
-                                    hotel.selectedRate || 0,
-                                  ).toLocaleString("en-US", {
-                                    minimumFractionDigits: 2,
-                                  })}
-                                  {hotel.supplier && (
-                                    <div className="small text-muted">
-                                      Whole stay
-                                    </div>
-                                  )}
-                                </td>
+                                {!hidePriceParts && (
+                                  <td className="text-end">
+                                    {hotel.currency || "AED"}{" "}
+                                    {parseFloat(
+                                      hotel.selectedRate || 0,
+                                    ).toLocaleString("en-US", {
+                                      minimumFractionDigits: 2,
+                                    })}
+                                    {hotel.supplier && (
+                                      <div className="small text-muted">
+                                        Whole stay
+                                      </div>
+                                    )}
+                                  </td>
+                                )}
                                 {showSupplierColumn && (
                                   <td style={{ paddingLeft: 28 }}>
                                     {hIdx === 0 ? (
@@ -1899,13 +1910,21 @@ export default function PackageBookingDetailView() {
                     {bookingDetails.selections?.cab && (
                       <InfoRow
                         label="Transfer"
-                        value={`${bookingDetails.selections.cab.cabName} — AED ${parseFloat(bookingDetails.selections.cab.selectedRate || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}`}
+                        value={
+                          hidePriceParts
+                            ? bookingDetails.selections.cab.cabName
+                            : `${bookingDetails.selections.cab.cabName} — AED ${parseFloat(bookingDetails.selections.cab.selectedRate || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}`
+                        }
                       />
                     )}
                     {bookingDetails.selections?.activity && (
                       <InfoRow
                         label="Activity"
-                        value={`${bookingDetails.selections.activity.activityName} — AED ${parseFloat(bookingDetails.selections.activity.selectedRate || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}`}
+                        value={
+                          hidePriceParts
+                            ? bookingDetails.selections.activity.activityName
+                            : `${bookingDetails.selections.activity.activityName} — AED ${parseFloat(bookingDetails.selections.activity.selectedRate || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}`
+                        }
                       />
                     )}
 
@@ -1947,7 +1966,7 @@ export default function PackageBookingDetailView() {
                 <div style={CARD_STYLE}>
                   <div style={SECTION_HEADER}>Pricing</div>
                   <div style={{ padding: "12px 16px" }}>
-                    {savedPackageRate(bookingDetails) > 0 && (
+                    {!hidePriceParts && savedPackageRate(bookingDetails) > 0 && (
                       <>
                         <InfoRow
                           label="Package Rate"
@@ -1965,7 +1984,7 @@ export default function PackageBookingDetailView() {
                       <InfoRow
                         label="Meal Plan"
                         value={`${bookingDetails.selections.mealPlan.mealPlanName || bookingDetails.selections.mealPlan.mealPlanCode}${
-                          bookingDetails.selections.mealPlan.selectedRate != null
+                          !hidePriceParts && bookingDetails.selections.mealPlan.selectedRate != null
                             ? ` — AED ${parseFloat(bookingDetails.selections.mealPlan.selectedRate || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                             : ""
                         }`}

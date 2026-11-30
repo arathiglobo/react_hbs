@@ -112,8 +112,8 @@ const HotelsTab = ({ searchParams, searchCityId, searchRoomCount, packageRateFix
         packageid: searchParams.packageId || "",
         packageCategoryid: searchParams.packageCategory || "",
         travelDate: formatDateForApi(searchParams.travelDate) || "",
-        // Searched departure day: rates whose validity overlaps the stay count,
-        // as on the package search (blank = valid on the travel date).
+        // The package's departure day: rates whose validity overlaps the stay
+        // count, as on the package search (blank = valid on the travel date).
         departureDate: formatDateForApi(searchParams.departureDate) || "",
         adultCount: String(searchParams.adultCount || 1),
         childCount: String(searchParams.childCount || 0),
@@ -267,6 +267,11 @@ const HotelsTab = ({ searchParams, searchCityId, searchRoomCount, packageRateFix
   const packageRateMessage = isLoading
     ? "Please wait, the package rate is still loading."
     : "The package rate isn't available for these dates, so a live hotel can't be added.";
+
+  // No hotel to pick, so the booking can't go ahead and Next is disabled. An
+  // amend that already holds a live supplier hotel doesn't need one here.
+  const noHotelsToBook =
+    hasSearched && !isLoading && hotels.length === 0 && !selectedSupplier;
 
   // On Next: a hotel MUST be selected before proceeding to checkout — no
   // "proceed anyway" escape hatch per product spec. Toast the operator and
@@ -575,9 +580,9 @@ const HotelsTab = ({ searchParams, searchCityId, searchRoomCount, packageRateFix
                       {/* Meal Plan picker — only offered once this hotel is
                           selected and it carries a mealPlans list (from
                           PackageRates' Meal Plan Rates block for the same
-                          category + occupancy). Picking a plan appends its
-                          pax-scaled, markup-applied rate to the Total Price
-                          sidebar on the parent page alongside the hotel rate. */}
+                          category + occupancy). Picking a plan adds its
+                          pax-scaled, markup-applied rate to the Total Price on
+                          the parent page; the plan's own price is never shown. */}
                       {isSelected && Array.isArray(hotel.mealPlans) && hotel.mealPlans.length > 0 && (
                         <div className="pkg-mealplan-section">
                           <div className="pkg-mealplan-title">
@@ -607,9 +612,6 @@ const HotelsTab = ({ searchParams, searchCityId, searchRoomCount, packageRateFix
                                       )}
                                     </span>
                                   </span>
-                                  <span className="fw-semibold">
-                                    + AED {Number(plan.totalRateWithMarkup || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                  </span>
                                 </label>
                               );
                             })}
@@ -635,11 +637,17 @@ const HotelsTab = ({ searchParams, searchCityId, searchRoomCount, packageRateFix
                 <FaHotel size={28} />
                 <p className="mb-0 mt-2 fw-semibold">No hotels found</p>
                 {noHotelReasons.length > 0 ? (
-                  <ul className="small text-muted text-start mt-2 mb-0">
-                    {noHotelReasons.map((reason, idx) => (
-                      <li key={idx}>{reason}</li>
-                    ))}
-                  </ul>
+                  <>
+                    <ul className="small text-muted text-start mt-2 mb-0">
+                      {noHotelReasons.map((reason, idx) => (
+                        <li key={idx}>{reason}</li>
+                      ))}
+                    </ul>
+                    <p className="small fw-semibold mt-2 mb-0">
+                      A hotel is needed to continue. Please press Previous and
+                      search again, or choose another package.
+                    </p>
+                  </>
                 ) : (
                   <p className="small text-muted">Try adjusting your search criteria.</p>
                 )}
@@ -669,7 +677,7 @@ const HotelsTab = ({ searchParams, searchCityId, searchRoomCount, packageRateFix
 
       <div className="sticky-nav-row d-flex justify-content-between">
         <button className="btn-nav-prev" onClick={onPrev}>← Previous</button>
-        <button className="btn-nav-next" onClick={handleNext}>Next →</button>
+        <button className="btn-nav-next" onClick={handleNext} disabled={noHotelsToBook}>Next →</button>
       </div>
 
       {/* ────── No-hotel-selected warning popup ──────

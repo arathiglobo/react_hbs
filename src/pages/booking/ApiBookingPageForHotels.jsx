@@ -24,6 +24,7 @@ import {
   Spinner,
 } from "react-bootstrap";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking, isSupplierLogin } from "../../utils/supplierBookingAccess";
 import toast from "react-hot-toast";
 import RefundBadge from "../../components/RefundBadge";
 import { labelOfRate, refundLabelText } from "../../utils/refundLabel";
@@ -918,7 +919,8 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
     // registration record (not from an input on this page), so if either
     // is blank/malformed the fix is to update the agent, not the booking
     // form. Format checks are lenient — enough to catch typos.
-    if (requiresRatehawkContact()) {
+    // A Supplier login has no agent, and its booking is never sent.
+    if (requiresRatehawkContact() && !isSupplierLogin()) {
       const emailTrim = (ratehawkEmail || "").trim();
       if (!emailTrim) {
         errors.ratehawkEmail =
@@ -1476,6 +1478,8 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
 
   const confirmBooking = async () => {
     if (!pendingPayload) return;
+    // Supplier logins stop here: the booking is never sent.
+    if (blockSupplierBooking()) return;
     // Keep the summary modal open while /api/hotel-booking/create is in
     // flight — the Confirm button already renders a spinner + "Processing…"
     // label off `isSubmitting`, but the modal used to close synchronously

@@ -18,6 +18,7 @@ import AgentCreditBalance from "../components/AgentCreditBalance";
 import axiosInstance from "../components/AxiosInstance";
 import { logAgentSearch } from "../utils/agentSearchLog";
 import { isAgentLogin } from "../utils/supplierDisplay";
+import { isSupplierLogin } from "../utils/supplierBookingAccess";
 import HotelSearchProgressBar from "../components/HotelSearchProgressBar";
 import {
   incompleteSearchNotice,
@@ -503,6 +504,11 @@ export default function HotelSearch({
   const isAgentRole = activeRole
     ? activeRole === "AGENT"
     : storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN");
+
+  // A Supplier login has no agent: the picker is hidden and the search runs
+  // without one, instead of falling back to agent 1.
+  const isSupplier = isSupplierLogin();
+  const defaultAgentId = isSupplier ? null : 1;
 
   // Logged-in agent's name — for agent logins the booking is "done by" the
   // agent themselves, so the "Booking Done By Employee" picker is hidden and
@@ -1359,10 +1365,10 @@ export default function HotelSearch({
   const mapQuery = useMemo(
     () =>
       resultsQueryParams(resultFilters, {
-        agentId: (isAgentRole ? selfAgentId : agent) || 1,
+        agentId: (isAgentRole ? selfAgentId : agent) || defaultAgentId,
         displayCurrencyCode: selectedCurrency?.code,
       }),
-    [resultFilters, isAgentRole, selfAgentId, agent, selectedCurrency],
+    [resultFilters, isAgentRole, selfAgentId, agent, defaultAgentId, selectedCurrency],
   );
   const mapData = useMapHotels({
     enabled: mapOpen,
@@ -1565,7 +1571,7 @@ export default function HotelSearch({
 
   useEffect(() => {
     countryList();
-    agentList();
+    if (!isSupplier) agentList();
   }, []);
 
   // Maps /api/currency rows to react-select options. Only active rows with a
@@ -1766,7 +1772,7 @@ export default function HotelSearch({
     // Agent logins book under themselves (backend forces the agent id and the
     // picker is hidden), so the agent is never set manually — skip this check
     // for them or the search can never pass validation.
-    if (!isAgentRole && !agent) newErrors.agent = "Agent is required";
+    if (!isAgentRole && !isSupplier && !agent) newErrors.agent = "Agent is required";
     return newErrors;
   };
 
@@ -1803,7 +1809,7 @@ export default function HotelSearch({
       // choice is sent as `displayCurrencyCode`; otherwise the backend defaults
       // to the agent's configured currency.
       const params = resultsQueryParams(resultFilters, {
-        agentId: agentId || (isAgentRole ? selfAgentId : agent) || 1,
+        agentId: agentId || (isAgentRole ? selfAgentId : agent) || defaultAgentId,
         page: wholeSet ? 0 : page,
         // The backend reads `size`, and defaults to 10 like pageSize here.
         pageSize: wholeSet ? undefined : pageSize,
@@ -1972,7 +1978,7 @@ export default function HotelSearch({
         adultAges: room.adultAges?.length ? room.adultAges : [25],
       }));
 
-      const agentId = (isAgentRole ? selfAgentId : agent) || 1;
+      const agentId = (isAgentRole ? selfAgentId : agent) || defaultAgentId;
 
       const searchPayloadReq = {
         nationalityId,
@@ -2504,7 +2510,7 @@ export default function HotelSearch({
                 */}
                 <Row className={force24Hour ? "g-3" : "g-4"}>
                   {/* 1. Agent */}
-                  {!isAgentRole && (
+                  {!isAgentRole && !isSupplier && (
                   <Col lg={4} md={6}>
                     <Form.Group>
                       <Form.Label className="fw-semibold text-dark">

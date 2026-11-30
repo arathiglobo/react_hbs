@@ -34,6 +34,7 @@ import {
   isSupplierHotel,
 } from "../../utils/longStayApiHotels";
 import { isAgentLogin } from "../../utils/supplierDisplay";
+import { isSupplierLogin } from "../../utils/supplierBookingAccess";
 import PriceRangeSlider from "../../components/PriceRangeSlider";
 import useRefundFlags from "../../hooks/useRefundFlags";
 import {
@@ -337,6 +338,11 @@ export default function LongStaySearch() {
   const isAgentRole = activeRole
     ? activeRole === "AGENT"
     : storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN");
+
+  // A Supplier login has no agent: the picker is hidden and the search runs
+  // without one, instead of falling back to agent 1.
+  const isSupplier = isSupplierLogin();
+  const defaultAgentId = isSupplier ? null : 1;
 
   // Logged-in agent's name — for agent logins the booking is done by the
   // agent themselves, so the "Booking Done By Employee" picker is hidden and
@@ -819,7 +825,7 @@ export default function LongStaySearch() {
 
   useEffect(() => {
     countryList();
-    agentList();
+    if (!isSupplier) agentList();
   }, []);
 
   // ── Display currency (search rates are quoted in AED; this lets the
@@ -971,7 +977,7 @@ export default function LongStaySearch() {
     if (!checkIn) e.checkIn = "Check-in date is required";
     if (!checkOut) e.checkOut = "Check-out date is required";
     // Agent logins don't pick an agent — the backend uses the logged-in one.
-    if (!isAgentRole && !agent) e.agent = "Agent is required";
+    if (!isAgentRole && !isSupplier && !agent) e.agent = "Agent is required";
     // Nights — required, numeric, and >= the long-stay floor. Backend
     // pricing service rejects anything below MIN_LONG_STAY_NIGHTS too,
     // so this just gives the operator a clean front-line message.
@@ -1004,7 +1010,7 @@ export default function LongStaySearch() {
         : `/api/long-stay-search/results/${sid}`;
 
       const params = {
-        agentId: agentId || agent || 1,
+        agentId: agentId || agent || defaultAgentId,
         page,
         size: pageSize,
         sortBy:
@@ -1223,7 +1229,7 @@ export default function LongStaySearch() {
         adultAges: room.adultAges?.length ? room.adultAges : [25],
       }));
 
-      const agentId = agent || 1;
+      const agentId = agent || defaultAgentId;
 
       const payload = {
         nationalityId,
@@ -1261,7 +1267,7 @@ export default function LongStaySearch() {
             checkIn,
             checkOut,
             rooms,
-            agentId: (isAgentRole ? selfAgentId : agent) || 1,
+            agentId: (isAgentRole ? selfAgentId : agent) || defaultAgentId,
           })
         );
       }
@@ -1485,7 +1491,7 @@ export default function LongStaySearch() {
                     preserved bit-for-bit so behavior is unchanged. */}
                 <Row className="g-4">
                   {/* 1. Agent */}
-                  {!isAgentRole && (
+                  {!isAgentRole && !isSupplier && (
                     <Col lg={4} md={6}>
                       <Form.Group>
                         <Form.Label className="fw-semibold text-dark">Agent</Form.Label>

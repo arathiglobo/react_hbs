@@ -32,6 +32,7 @@ import {
 import Sidebar from "../../../components/Sidebar";
 import TopBar from "../../../components/TopBar";
 import axiosInstance from "../../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../../utils/supplierBookingAccess";
 import { createAmendmentLink } from "../../../utils/amendmentLink";
 import RefundBadge from "../../../components/RefundBadge";
 import {
@@ -828,6 +829,8 @@ export default function SeniorCitizenBookingPage() {
   //     "Confirm" button inside the order-summary modal.
   const confirmBooking = async () => {
     if (!pendingPayload) return;
+    // Supplier logins stop here: the booking is never sent.
+    if (blockSupplierBooking()) return;
     setIsSubmitting(true);
     try {
       // ── Payment-gate pre-check (mirrors HotelBookingPage.confirmBooking) ──

@@ -40,6 +40,7 @@ import { FaSearch, FaStar, FaArrowLeft } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import "../../../styles/HotelSearch.css";
 import { isAgentLogin } from "../../../utils/supplierDisplay";
+import { isSupplierLogin } from "../../../utils/supplierBookingAccess";
 
 function Counter({ value, min, max, onChange }) {
   return (
@@ -224,6 +225,10 @@ export default function SeniorCitizenSearch() {
   const isAgentRole = activeRole
     ? activeRole === "AGENT"
     : storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN");
+
+  // A Supplier login has no agent: the picker is hidden and the search runs
+  // without one.
+  const isSupplier = isSupplierLogin();
 
   // Logged-in agent's name — for agent logins the booking is done by the
   // agent themselves, so the "Booking Done By Employee" picker is hidden and
@@ -439,7 +444,7 @@ export default function SeniorCitizenSearch() {
 
   useEffect(() => {
     countryList();
-    (async () => {
+    if (!isSupplier) (async () => {
       try {
         const { data } = await axiosInstance.get("/api/agent?activeOnly=true");
         setAgents(Array.isArray(data) ? data : data?.content || []);
@@ -637,7 +642,7 @@ export default function SeniorCitizenSearch() {
       e.checkOut = "Check-out must be after check-in";
     // Agent logins book under themselves (picker hidden, id seeded above) —
     // skip this check for them or the search can never pass validation.
-    if (!isAgentRole && !agent) e.agent = "Agent is required";
+    if (!isAgentRole && !isSupplier && !agent) e.agent = "Agent is required";
 
     // Senior-citizen rule — the booking only qualifies if at least one
     // adult across all rooms is aged 60+. Without this guard the flow
@@ -693,7 +698,7 @@ export default function SeniorCitizenSearch() {
         noOfRooms,
         destinationCityId: selectedDestination.value,
         destinationCountryId: selectedDestination.countryId,
-        agentId: Number(agent),
+        agentId: isSupplier ? null : Number(agent),
         roomConfigurations,
       };
 
@@ -965,7 +970,7 @@ export default function SeniorCitizenSearch() {
                 <Row className="g-4">
                   {/* 1. Agent — hidden for agent logins (they book under
                        themselves; the id is resolved automatically). */}
-                  {!isAgentRole && (
+                  {!isAgentRole && !isSupplier && (
                     <Col lg={4} md={6}>
                       <Form.Group>
                         <Form.Label className="fw-semibold text-dark">

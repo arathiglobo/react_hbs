@@ -32,6 +32,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import { labelOfRate, refundLabelText, statusText } from "../../utils/refundLabel";
 import toast from "react-hot-toast";
 // Source of the pg-option-* classes used by the Select Payment Gateway
@@ -656,6 +657,8 @@ export default function StudentBookingDetailView() {
   // "On Request/Confirmed" and step 2 (and every other booking) on
   // ReConfirmed, and returns the step-appropriate message.
   const runReconfirm = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     try {
       setConfirmingBooking(true);
       const res = await axiosInstance.patch(
@@ -704,6 +707,8 @@ export default function StudentBookingDetailView() {
   // Missing agentId/amount or a credit-check API error fail OPEN to the
   // legacy direct reconfirm so the operator is never trapped.
   const confirmBooking = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     // STEP-1 CONFIRM of an On Request booking is NEVER gated — it only
     // moves the booking to "On Request/Confirmed" (no credit settles yet),
     // so it must go straight through to the BE step-1 branch. Unlike the

@@ -45,6 +45,7 @@ import {
 } from "react-icons/fa";
 import { toast } from "react-hot-toast";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 
@@ -263,6 +264,8 @@ export default function ActivityBookingDetailView() {
   };
 
   const updateConfirmationStatus = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     const lpoTrimmed = (confirmAgentLpo || "").trim();
     if (!lpoTrimmed) {
       setConfirmAgentLpoError("Agent LPO is required");
