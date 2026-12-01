@@ -67,6 +67,7 @@ import {
 } from "react-icons/fa";
 import { toast } from "react-hot-toast";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 
@@ -722,6 +723,8 @@ const getPickupLandmarkAddress = (b) => {
   const openConfirmModal = () => setShowConfirmModal(true);
 
   const confirmBooking = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     if (!bookingId) return;
     try {
       setConfirmingBooking(true);

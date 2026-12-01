@@ -24,6 +24,7 @@ import {
   Spinner,
 } from "react-bootstrap";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking, isSupplierLogin } from "../../utils/supplierBookingAccess";
 import toast from "react-hot-toast";
 import RefundBadge from "../../components/RefundBadge";
 import { labelOfRate, refundLabelText } from "../../utils/refundLabel";
@@ -50,7 +51,10 @@ import {
   chargesFromLine,
   alignFirstChargeBand,
   parseSupplierDate,
+  DEADLINE_TIME_EOD,
 } from "../../utils/rateDeadline";
+import { bookingPolicyLines, describeBooking } from "../../utils/cancellationSummary";
+import CancellationSummary from "../../components/roomlist/CancellationSummary";
 import { orderIdPathSegment } from "../../utils/urlSafety";
 import {
   CCAVENUE_OUTCOME,
@@ -216,6 +220,23 @@ const deriveDeadlineDate = (selectedRates) => {
   const earliest = new Date(Math.min(...deadlines.map((d) => d.getTime())));
   if (!isExactDeadline(earliest)) earliest.setHours(0, 0, 0, 0);
   return earliest;
+};
+
+/** IWTX: what its cancellation wording is built from, with the deadline this page saves. */
+const iwtxBookingTerms = (bookingData, formatPrice) => {
+  const rates = bookingData?.selectedRate || [];
+  const deadline = deriveDeadlineDate(rates);
+  const checkIn = parseSupplierDate(bookingData?.payload?.checkInDate);
+  const checkOut = parseSupplierDate(bookingData?.payload?.checkOutDate);
+  return {
+    rates,
+    deadline,
+    nights: checkIn && checkOut ? Math.round((checkOut - checkIn) / 86400000) : 0,
+    checkIn: bookingData?.payload?.checkInDate,
+    formatPrice,
+    timeLabel: DEADLINE_TIME_EOD,
+    chargesLine: chargesFromLine(deadline) || "",
+  };
 };
 
 /**
@@ -918,7 +939,8 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
     // registration record (not from an input on this page), so if either
     // is blank/malformed the fix is to update the agent, not the booking
     // form. Format checks are lenient — enough to catch typos.
-    if (requiresRatehawkContact()) {
+    // A Supplier login has no agent, and its booking is never sent.
+    if (requiresRatehawkContact() && !isSupplierLogin()) {
       const emailTrim = (ratehawkEmail || "").trim();
       if (!emailTrim) {
         errors.ratehawkEmail =
@@ -1295,7 +1317,10 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
               // The backend rebuilds the same lines from GRN's own rechecked
               // data when the rate is still cached; this is the fallback.
               buildGrnPolicyLines(bookingData.selectedRate)
-            : [
+            : // IWTX: the same plain words as the popup, worded to be read
+              // later. Null for a rate without terms: its rows, as before.
+              (Number(bookingData?.payload?.apiId) === 12 &&
+                bookingPolicyLines(iwtxBookingTerms(bookingData))) || [
                 ...new Set(
                   bookingData.selectedRate.flatMap((rate) =>
                     (rate.cancellationPolicy || []).map((p) => p.policyText),
@@ -1476,6 +1501,8 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
 
   const confirmBooking = async () => {
     if (!pendingPayload) return;
+    // Supplier logins stop here: the booking is never sent.
+    if (blockSupplierBooking()) return;
     // Keep the summary modal open while /api/hotel-booking/create is in
     // flight — the Confirm button already renders a spinner + "Processing…"
     // label off `isSubmitting`, but the modal used to close synchronously
@@ -2765,6 +2792,22 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
                         ))
                       )
                     ) : (() => {
+                      // IWTX: the same plain words as the room list's modal,
+                      // from the terms the price check returned. A rate
+                      // without terms falls through to the rows below.
+                      const iwtxSummaries =
+                        Number(bookingData?.payload?.apiId) === 12
+                          ? describeBooking(iwtxBookingTerms(bookingData, formatPrice))
+                          : null;
+                      if (iwtxSummaries) {
+                        return iwtxSummaries.map(({ title, summary }, idx) => (
+                          <CancellationSummary
+                            key={idx}
+                            title={title}
+                            summary={summary}
+                          />
+                        ));
+                      }
                       const anyNonRefundable = selectedRate.some(
                         (r) =>
                           r.nonRefundable === true ||

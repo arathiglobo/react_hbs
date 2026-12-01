@@ -1,4 +1,5 @@
 import axiosInstance from "../components/AxiosInstance";
+import { isSupplierLogin } from "./supplierBookingAccess";
 
 /**
  * Supplier-API hotels for the Last Minute flow (/new-booking/last-minute-booking).
@@ -80,7 +81,7 @@ export async function fetchApiHotelsEnabled() {
  * @param {string}        ctx.checkIn   "YYYY-MM-DD"
  * @param {string}        ctx.checkOut  "YYYY-MM-DD"
  * @param {Array}         ctx.rooms     the page's rooms[] state
- * @param {number|string} ctx.agentId
+ * @param {number|string|null} ctx.agentId  a Supplier login has none
  */
 export function buildApiSearchPayload(ctx) {
   const rooms = Array.isArray(ctx.rooms) && ctx.rooms.length ? ctx.rooms : [{ adults: 1, children: 0 }];
@@ -100,7 +101,7 @@ export function buildApiSearchPayload(ctx) {
       childAges: room.childAges?.length ? room.childAges : [0],
       adultAges: room.adultAges?.length ? room.adultAges : [25],
     })),
-    agentId: ctx.agentId || 1,
+    agentId: ctx.agentId || (isSupplierLogin() ? null : 1),
   };
 }
 

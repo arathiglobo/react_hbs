@@ -18,6 +18,7 @@ import {
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import {
   DEADLINE_TIME_EOD,
   exactTimeLabel,
@@ -872,6 +873,8 @@ export default function BookingDetailedView() {
   // and (b) the post-payment resume effect (after the operator pays
   // through the gateway picker).
   const runReconfirm = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     try {
       setConfirmingBooking(true);
       // RECONFIRM calls the same backend mutation that the existing
@@ -932,6 +935,8 @@ export default function BookingDetailedView() {
   // non-refundable, etc.) skips the pre-check entirely and hits
   // runReconfirm directly — preserves the existing flow unchanged.
   const confirmBooking = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     // On Request step 2 (Reconfirm) — step 1 (Confirm, isOnRequestPending)
     // is deliberately NOT gated.
     const isOnRequestReconfirmStep = isOnRequestRoom && !isOnRequestPending;

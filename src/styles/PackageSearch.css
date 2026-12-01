@@ -880,6 +880,15 @@
   line-height: 1;
 }
 
+/* One-third column beside Guests: these two rules keep the box its original width there. */
+.ps-guests-box .rgs-wrap {
+  padding: 0;
+}
+
+.ps-guests-box .rgs-grid {
+  grid-template-columns: 1fr;
+}
+
 /* ── Room Guest Selector — grid card layout ── */
 .rgs-wrap {
   width: 100%;
@@ -1122,8 +1131,7 @@
 
 /* ============================================================
    FLIGHT DETAILS FILTER
-   Arrival / departure date-time inputs + the per-package warning
-   shown when an itinerary is longer than the selected travel window.
+   Arrival / departure date-time inputs.
    ============================================================ */
 
 .flight-details-group {
@@ -1149,25 +1157,4 @@
   color: #9ca3af;
   font-size: 0.78rem;
   margin-left: 4px;
-}
-
-/* Per-package "itinerary longer than window" warning on result cards */
-.pkg-window-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  border: 1px solid #fde3b0;
-  background-color: #fff8e9;
-  color: #92610a;
-  border-radius: 8px;
-  padding: 8px 10px;
-  margin-bottom: 12px;
-  font-size: 0.74rem;
-  line-height: 1.35;
-}
-
-.pkg-window-warning-icon {
-  margin-top: 2px;
-  flex-shrink: 0;
-  color: #e0a106;
 }

@@ -38,6 +38,7 @@ import {
   FaUserAlt, FaPlusCircle, FaCheckCircle, FaSyncAlt, FaTimesCircle,
 } from "react-icons/fa";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import { formatDateTime } from "../../utils/dateUtils";
 import {
   REFUND_FLEXIBLE,
@@ -591,6 +592,8 @@ export default function LongStayBookingDetailView() {
   // "OnRequest/Confirmed" and step 2 (and every other booking) on
   // ReConfirmed, and returns the step-appropriate message.
   const runReconfirm = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     if (!bookingId) return;
     try {
       setConfirmingBooking(true);
@@ -643,6 +646,8 @@ export default function LongStayBookingDetailView() {
   // Missing agentId/amount or a credit-check API error fall back to the
   // direct reconfirm; the server applies its own credit rules.
   const confirmBooking = async () => {
+    // Supplier logins may not confirm a booking.
+    if (blockSupplierBooking()) return;
     if (isOnRequestPending) {
       await runReconfirm();
       return;

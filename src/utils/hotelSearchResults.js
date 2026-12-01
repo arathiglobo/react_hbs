@@ -55,6 +55,10 @@ export function mapHotelRow(hotel, searchId, index, reply) {
         ? ""
         : "inhouse",
     apiId: hotel.apiId || 0,
+    // GRN: the supplier search session this card's price came from. View
+    // Rooms hands it to the room list, which then shows this search's rates
+    // (and rechecks on it) instead of another search's. Null otherwise.
+    supplierSessionId: hotel.supplierSessionId || null,
     // Refund Policy filter flags: true / false / null (unknown).
     hasRefundable: hotel.hasRefundable ?? null,
     hasNonRefundable: hotel.hasNonRefundable ?? null,

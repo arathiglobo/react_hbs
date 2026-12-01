@@ -50,6 +50,7 @@ import { logAgentSearch } from "../../utils/agentSearchLog";
 import { toast } from "react-hot-toast";
 import "../../styles/RoomList.css";
 import { isAgentLogin } from "../../utils/supplierDisplay";
+import { isSupplierLogin, SUPPLIER_CART_ID } from "../../utils/supplierBookingAccess";
 import RefundBadge from "../../components/RefundBadge";
 import { apiIdForApiType } from "../../utils/lastMinuteApiHotels";
 import {
@@ -689,6 +690,10 @@ const [activeAccordion, setActiveAccordion] = useState({});
       : destination?.label || ""
   );
   const [agentId, setAgentId] = useState(agent || "");
+  // A Supplier login has no agent: searches run without one instead of as
+  // agent 1, and its cart is kept under its own login.
+  const isSupplier = isSupplierLogin();
+  const defaultAgentId = isSupplier ? "" : 1;
 
   // ── City-wise filtering (multi-city searches only) ──────────────
   // Derive the distinct list of cities the operator searched from the
@@ -1191,7 +1196,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
       checkIn,
       checkOut: packageCheckOut(checkIn, nightsCount),
       rooms,
-      agentId: agentId || agent || 1,
+      agentId: agentId || agent || defaultAgentId,
     });
     if (gen !== hotelSearchGenRef.current) return;
     if (handle.searches.length === 0) {
@@ -1784,7 +1789,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
     // Agent search log (Unbooked Opportunities → Searches tab) —
     // Build Your Own Package v2 hotel search.
     logAgentSearch({
-      agentId: agentId || agent || 1,
+      agentId: agentId || agent || defaultAgentId,
       destinationId: dest?.value,
       destinationLabel: dest?.label,
       nationalityLabel: nationality?.label,
@@ -1834,7 +1839,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
           ? itinerary.map(item => String(item.selectedDestination?.value)).filter(id => id && id !== "undefined")
           : [String(destination?.value)].filter(id => id && id !== "undefined"),
         searchCorCtype: destination?.type || "State",
-        agentId: String(agentId || agent || 1),
+        agentId: String(agentId || agent || defaultAgentId),
         childAge:
           tourChildAges && tourChildAges.length > 0
             ? tourChildAges.map((age) => String(parseInt(age) || 0))
@@ -1898,7 +1903,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
 
     const nationalityCode =
       (nationality?.code || "").length === 2 ? nationality.code : " ";
-    const agentIdToUse = agentId || agent || 1;
+    const agentIdToUse = agentId || agent || defaultAgentId;
 
     const roomsPayload = rooms.map((r) => ({
       adults: r.adults || 1,
@@ -2058,7 +2063,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
         refundstatus,
         refundTerms: rate.refundTerms,
         searchRoomDTOs,
-        agentId: String(payload.agentId || ""),
+        agentId: String(payload.agentId || (isSupplier ? SUPPLIER_CART_ID : "")),
         // The agent's price: the supplier rate PLUS this agent's markup — the
         // figure the rate card shows and the agent pays. The booking page reads
         // totalRateWithoutmrk as that price (its "Total Price", the package
@@ -2134,7 +2139,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
   const handleAddActivityToCart = async (activity) => {
     if (!activity) return;
 
-    const agentValue = String(agentId || agent || 1);
+    const agentValue = String(agentId || agent || defaultAgentId);
     const activityDateValue =
       formatDateToDDMMYYYY(tourDate) ||
       formatDateToDDMMYYYY(travelDate) ||
@@ -2160,7 +2165,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
       child: String(tourChildren || 0),
       activityId: String(activity.id || activity.activityId || ""),
       activityName: activity.activityName || "",
-      agentId: agentValue,
+      agentId: agentValue || SUPPLIER_CART_ID,
       totalRate: activity.totalRate || 0,
       totalRateWithoutmrk: activity.totalRateWithoutMrk || 0,
     };
@@ -2220,7 +2225,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
           ? itinerary.map(item => String(item.selectedDestination?.value)).filter(id => id && id !== "undefined")
           : [String(destination?.value)].filter(id => id && id !== "undefined"),
         searchCorCtype: "city",
-        agentid: String(agentId || agent || 1),
+        agentid: String(agentId || agent || defaultAgentId),
         childAge:
           transferChildAges && transferChildAges.length > 0
             ? transferChildAges.map((age) => parseInt(age) || 0)
@@ -2328,7 +2333,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
       adults: transferAdults || adults || 1,
       children: transferChildren || children || 0,
       childAges: transferChildAges,
-      agentId: agentId || agent || 1,
+      agentId: agentId || agent || defaultAgentId,
       city: isMultiCity ? city : city ? { ...city, id: "" } : null,
       isCancelled: () => gen !== supplierSearchGenRef.current,
     });
@@ -2381,7 +2386,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
   const handleAddTransferToCart = async (cab, cabDetail) => {
     if (!cab || !cabDetail) return;
 
-    const agentValue = String(agentId || agent || 1);
+    const agentValue = String(agentId || agent || defaultAgentId);
     const pickupDateValue = formatDateToDDMMYYYY(transferPickupDate || travelDate || checkIn);
     const dropoffDateValue = formatDateToDDMMYYYY(transferDropoffDate || checkOut);
 
@@ -2474,7 +2479,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
       paxDetails: String(cabDetail.paxDetails || "1"),
       luggage: cabDetail.luggage !== undefined ? String(cabDetail.luggage) : "true",
       cabName: cab.cabname || "",
-      agentId: parseInt(agentValue) || 1,
+      agentId: parseInt(agentValue) || (isSupplier ? Number(SUPPLIER_CART_ID) : 1),
       totalRate: totalRate || 0,
       totalRateWithoutmrk: totalRateWithoutMrk || 0,
       // Supplier (iWay) transfer: the offer it was priced from, so the

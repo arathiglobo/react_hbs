@@ -4,6 +4,7 @@ import { Card, Form, Row, Col, Button, Spinner } from "react-bootstrap";
 import Select from "react-select";
 import axiosInstance from "../../../components/AxiosInstance";
 import AgentBalanceDisplay from "../../../components/AgentBalanceDisplay";
+import { blockSupplierBooking, isSupplierLogin } from "../../../utils/supplierBookingAccess";
 import Sidebar from "../../../components/Sidebar";
 import TopBar from "../../../components/TopBar";
 import AdvertisementCarousel from "../../../components/AdvertisementCarousel";
@@ -247,6 +248,10 @@ const OfflineSearch = () => {
     ? activeRole === "AGENT"
     : storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN");
 
+  // A Supplier login has no agent: the picker is hidden and the entry is
+  // kept without one, instead of falling back to agent 1.
+  const isSupplier = isSupplierLogin();
+
   const [formData, setFormData] = useState({
     agentId: null,
     refNo: "",
@@ -379,7 +384,7 @@ const OfflineSearch = () => {
   };
 
   useEffect(() => {
-    fetchAgents();
+    if (!isSupplier) fetchAgents();
     fetchEmployees();
     fetchCurrencies();
     fetchNextInvoiceNumber();
@@ -435,7 +440,7 @@ const OfflineSearch = () => {
   // ─────────────────────────────────────────────
   const validateForm = () => {
     const newErrors = {};
-    if (!isAgentRole && !formData.agentId) newErrors.agentId = "Agent is required";
+    if (!isAgentRole && !isSupplier && !formData.agentId) newErrors.agentId = "Agent is required";
     if (!formData.refNo.trim()) newErrors.refNo = "Agent Reference No is required";
     if (!formData.customerName.trim()) newErrors.customerName = "Passenger Name is required";
     // Passenger Contact No is optional (sent as "" when left blank).
@@ -471,7 +476,7 @@ const OfflineSearch = () => {
 
     const payload = {
       supplierMainBasicId: "0",
-      agentId: formData.agentId?.value || "1",
+      agentId: isSupplier ? null : formData.agentId?.value || "1",
       customerName: formData.customerName,
       trn: "",
       refNo: formData.refNo,
@@ -622,6 +627,8 @@ const OfflineSearch = () => {
   const subTotalText = centsToText(supplierEntries.reduce((sum, entry) => sum + toCents(entry.subTotal), 0));
 
   const handleFinalSubmit = async () => {
+    // Supplier logins stop here: the booking is never submitted.
+    if (blockSupplierBooking()) return;
     if (!mainBasicId) {
       toast.error("Please add basic details first");
       return;
@@ -779,7 +786,7 @@ const OfflineSearch = () => {
                   {/* <h6 className="fw-bold text-primary mb-3">Search Criteria</h6> */}
                   <Row className="g-4">
                     {/* Search Agent */}
-                    {!isAgentRole && (
+                    {!isAgentRole && !isSupplier && (
                     <Col lg={3}>
                       <Form.Group>
                         <Form.Label className="form-label-modern">Search Agent <span className="text-danger">*</span></Form.Label>

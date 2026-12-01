@@ -18,6 +18,7 @@ import {
   Spinner,
 } from "react-bootstrap";
 import axiosInstance from "../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import toast from "react-hot-toast";
 import { toLocalDateTime, formatDateTime } from "../../utils/dateUtils";
 import { resolveInhouseDeadline, chargesFromLine } from "../../utils/rateDeadline";
@@ -1343,6 +1344,8 @@ const HotelBookingPage = ({ force24Hour = false, religiousMode = false } = {}) =
   // ✅ Confirm and post API only on OK
   const confirmBooking = async () => {
     if (!pendingPayload) return;
+    // Supplier logins stop here: the booking is never sent.
+    if (blockSupplierBooking()) return;
     // Keep the Order Summary modal OPEN while the API runs so the
     // in-button "Processing..." spinner stays visible to the user.
     // We only dismiss it once the create call succeeds, just before

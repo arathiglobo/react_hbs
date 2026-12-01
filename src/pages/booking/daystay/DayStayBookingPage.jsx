@@ -25,6 +25,7 @@ import {
   Spinner,
 } from "react-bootstrap";
 import axiosInstance from "../../../components/AxiosInstance";
+import { blockSupplierBooking } from "../../../utils/supplierBookingAccess";
 import toast from "react-hot-toast";
 import { formatDateTime } from "../../../utils/dateUtils";
 import { createAmendmentLink } from "../../../utils/amendmentLink";
@@ -1122,6 +1123,8 @@ export default function DayStayBookingPage() {
   // the insufficient-credit branch that opens the online-payment modal.
   const confirmBooking = async () => {
     if (!pendingPayload) return;
+    // Supplier logins stop here: the booking is never sent.
+    if (blockSupplierBooking()) return;
     setIsSubmitting(true);
     try {
       // Credit check — same endpoint as HotelBookingPage.

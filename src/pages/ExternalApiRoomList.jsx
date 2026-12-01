@@ -60,6 +60,7 @@ import {
   buildInhouseMultiBookingData,
 } from "../utils/inhouseBookingData";
 import RoomFilters from "../components/roomlist/RoomFilters";
+import CancellationSummary from "../components/roomlist/CancellationSummary";
 import useRoomFilters from "../hooks/useRoomFilters";
 import { roomTypeNameForRate } from "../utils/mealPlanCategory";
 import {
@@ -70,13 +71,19 @@ import {
   grnPolicyFromRate,
 } from "../components/grn/GrnPolicy";
 import {
+  DEADLINE_TIME_EOD,
   RateDeadlinePill,
+  formatDeadlineDay,
   resolveInhouseDeadline,
 } from "../utils/rateDeadline";
+import { describeCancellation } from "../utils/cancellationSummary";
 import RefundBadge from "../components/RefundBadge";
 import {
+  REFUND_FLEXIBLE,
   labelOfRate,
+  recheckChanges,
   refundFilterOfPolicy,
+  refundLabelText,
   repricedTerms,
 } from "../utils/refundLabel";
 import { sanitizeSupplierHtml } from "../utils/safeHtml";
@@ -163,6 +170,33 @@ const repricedHotelOrThrow = (resp) => {
   err.response = { data: { message } };
   throw err;
 };
+
+/**
+ * IWTX (12) / X3 (15): what the room list showed for the picked rate, kept on
+ * the re-checked rate so the Room Details pop-up can say what changed
+ * (recheckChanges).
+ */
+const searchedFigures = (apiId, rate) =>
+  (apiId === 12 || apiId === 15) && rate
+    ? {
+        searched: {
+          rate: rate.totalRate,
+          nonRefundable: rate.nonRefundable,
+          refundTerms: rate.refundTerms,
+        },
+      }
+    : {};
+
+/**
+ * Every adult of a searched room, for the IWTX / X3 re-check. The re-check used
+ * to send one adult whatever was searched. X3's contract token carries the adult
+ * count it was priced for; IWTX's does not, so it knows only the adults sent here.
+ */
+const repriceAdults = (room) =>
+  Array.from(
+    { length: Number(room?.adults) || room?.adultAges?.length || 1 },
+    (_, i) => ({ age: String(room?.adultAges?.[i] ?? 30) }),
+  );
 
 // ─── Hotels mapped across several suppliers ──────────────────────────────
 // /api/hotel-rooms/search returns ONE block per mapped supplier (hotel_mapping,
@@ -818,7 +852,8 @@ const ExternalApiRoomList = () => {
     }
   };
 
-  const openPoliciesModal = async (rate, hotelDetail) => {
+  // `roomPrice` is the price the rate's card shows, for the charges in the modal.
+  const openPoliciesModal = async (rate, hotelDetail, roomPrice) => {
     const label = [rate?.roomCategory, rate?.mealPlan]
       .filter(Boolean)
       .join(" • ");
@@ -971,6 +1006,19 @@ const ExternalApiRoomList = () => {
         selectedRoomLabel: label,
         nonRefundable: isNonRefundable,
         deadlineDate: isGoGlobal ? rate?.deadlineDate || null : null,
+        // IWTX: the terms in plain words instead of the supplier's raw rows.
+        summary:
+          Number(supplierApiId) === apiIdMapping.IWTX
+            ? describeCancellation({
+                terms: rate?.refundTerms,
+                rows: cancellation,
+                price: roomPrice ?? rate?.totalRate,
+                nights: stayNights,
+                checkIn: roomData?.payload?.checkInDate,
+                formatPrice,
+                timeLabel: DEADLINE_TIME_EOD,
+              })
+            : null,
         // Marks the modal content the T&C fetch below belongs to, so a late
         // response never lands on a modal since reopened for another rate.
         inhouseTermsFor:
@@ -1671,6 +1719,33 @@ const ExternalApiRoomList = () => {
   // view-mode toggles.
   const numRooms = (roomData?.payload?.rooms || []).length || 1;
   const isMultiRoom = numRooms > 1;
+
+  // IWTX (12) / X3 (15), rooms with different guests: each rate is priced for
+  // one of the rooms (rate.roomSrNo), so a room may only take its own rates.
+  // Rooms with the same guests keep the full list in every room, as before. So
+  // does a block whose rates name no room past the first: its supplier does
+  // not say which room a rate is for.
+  const searchedRoomsDiffer =
+    isMultiRoom &&
+    new Set(
+      (roomData?.payload?.rooms || []).map((r) =>
+        JSON.stringify([Number(r?.adults) || 0, (r?.childAges || []).map(Number)]),
+      ),
+    ).size > 1;
+  const blocksPricedPerRoom = new Set(
+    searchedRoomsDiffer
+      ? responseBlocks.filter((block) =>
+          (block?.roomCategories || []).some((c) =>
+            (c?.availableRates || []).some((r) => Number(r?.roomSrNo) > 1),
+          ),
+        )
+      : [],
+  );
+  const isRateOfAnotherRoom = (rate, roomSlotIndex) =>
+    ["12", "15"].includes(String(selectionApiIdOfRate(rate) || "")) &&
+    rate?.roomSrNo != null &&
+    blocksPricedPerRoom.has(blockOfRate(rate)) &&
+    Number(rate.roomSrNo) !== roomSlotIndex + 1;
 
   // Amount a rate card prints as its price (multi-room: the rate's total;
   // single room: rate × rooms, falling back to the total). All suppliers
@@ -2595,11 +2670,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
 
           const roomsArray = [
             {
-              adult: {
-                age: (
-                  payload.rooms?.[0]?.adultAges?.[0] ?? 30
-                ).toString(),
-              },
+              adult: repriceAdults(payload.rooms?.[0]),
               ...(childArr.length ? { child: childArr } : {}),
               roomTypeCode: rate.roomTypeCode,
               mealPlanCode: rate.mealPlanCode,
@@ -2647,7 +2718,12 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
               mealPlan: room.mealPlan,
               contractLabel: room.contractLabel,
               nonRefundable: room.nonRefundable,
-              refundTerms: repricedTerms(room.nonRefundable, rate.refundTerms),
+              refundTerms: repricedTerms(
+                room.nonRefundable,
+                rate.refundTerms,
+                room.refundTerms,
+              ),
+              ...searchedFigures(currentApiId, rate),
               // IWTX Rate = total for stay (matches the room-list card).
               // rateDetails.rate is per-night, which was previously used
               // here and silently under-priced the booking. Both fields
@@ -2664,11 +2740,12 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
               roomTypeCode: room.roomTypeCode ?? rate.roomTypeCode,
               mealPlanCode: room.mealPlanCode ?? rate.mealPlanCode,
               contractTokenId: room.contractTokenId ?? rate.contractTokenId,
-              // Carry the search-time cancellation policies through so
-              // ApiBookingPageForHotels can compute the deadlineDate
-              // (2 days before the earliest fromDate). Without this the
-              // deadline column on the booking list stays blank.
-              cancellationPolicy: rate.cancellationPolicies || [],
+              // The re-check's own policy rows when it sends them, else
+              // the search-time ones, so ApiBookingPageForHotels can
+              // show and save the policy the booking is made under.
+              cancellationPolicy: room.cancellationPolicies?.length
+                ? room.cancellationPolicies
+                : rate.cancellationPolicies || [],
             }));
 
           setSelectedRate(accurateRates);
@@ -3199,13 +3276,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
               .filter((n) => Number(n) > 0)
               .map((age) => ({ age: String(age) }));
             return {
-              adult: {
-                age: (
-                  payload.rooms?.[i]?.adultAges?.[0] ??
-                  payload.rooms?.[0]?.adultAges?.[0] ??
-                  30
-                ).toString(),
-              },
+              adult: repriceAdults(payload.rooms?.[i] ?? payload.rooms?.[0]),
               ...(childArr.length ? { child: childArr } : {}),
               roomTypeCode: r.selectedRate?.roomTypeCode,
               mealPlanCode: r.selectedRate?.mealPlanCode,
@@ -3239,7 +3310,16 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
             const perRoomRequests = selectedRooms.map((r, i) => ({
               searchCriteria: {
                 roomConfiguration: {
-                  room: [{ ...buildRoomBlock(r, i), roomConfigurationId: 1 }],
+                  room: [
+                    {
+                      ...buildRoomBlock(r, i),
+                      // Rooms with different guests: the id the rate was
+                      // searched with, which X3 keeps in its contract token.
+                      roomConfigurationId: searchedRoomsDiffer
+                        ? r.selectedRate?.roomSrNo ?? 1
+                        : 1,
+                    },
+                  ],
                 },
                 ...baseSearchCriteria,
               },
@@ -3288,7 +3368,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 refundTerms: repricedTerms(
                   room.nonRefundable,
                   selectedRooms[i]?.selectedRate?.refundTerms,
+                  room.refundTerms,
                 ),
+                ...searchedFigures(currentApiId, selectedRooms[i]?.selectedRate),
                 rate: room.rate,
                 rateWithoutMarkup: room.rateWithoutMarkup,
                 currency: room.currCode,
@@ -3301,8 +3383,10 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 contractTokenId:
                   room.contractTokenId ??
                   selectedRooms[i]?.selectedRate?.contractTokenId,
-                cancellationPolicy:
-                  selectedRooms[i]?.selectedRate?.cancellationPolicies || [],
+                // The re-check's own policy rows, else the search-time ones.
+                cancellationPolicy: room.cancellationPolicies?.length
+                  ? room.cancellationPolicies
+                  : selectedRooms[i]?.selectedRate?.cancellationPolicies || [],
               };
             });
           } else {
@@ -3346,7 +3430,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 refundTerms: repricedTerms(
                   room.nonRefundable,
                   selectedRooms[i]?.selectedRate?.refundTerms,
+                  room.refundTerms,
                 ),
+                ...searchedFigures(currentApiId, selectedRooms[i]?.selectedRate),
                 // IWTX Rate = total for stay (matches the room-list card).
                 // rateDetails.rate is per-night, which was previously used
                 // here and silently under-priced the booking. Both fields
@@ -3366,11 +3452,11 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 contractTokenId:
                   room.contractTokenId ??
                   selectedRooms[i]?.selectedRate?.contractTokenId,
-                // Cancellation policies from search — needed so the
-                // booking page can compute deadlineDate. Same reason as
-                // single-room path.
-                cancellationPolicy:
-                  selectedRooms[i]?.selectedRate?.cancellationPolicies || [],
+                // The re-check's own policy rows, else the search-time
+                // ones. Same reason as the single-room path.
+                cancellationPolicy: room.cancellationPolicies?.length
+                  ? room.cancellationPolicies
+                  : selectedRooms[i]?.selectedRate?.cancellationPolicies || [],
               }));
           }
 
@@ -4188,6 +4274,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                 }
                                 return rate.roomSrNo === roomSlotIndex + 1;
                               })
+                              // IWTX / X3, rooms with different guests: each
+                              // room shows only the rates priced for it.
+                              .filter((rate) => !isRateOfAnotherRoom(rate, roomSlotIndex))
                               // ATHARVA_V2 (apiId=22): each slot shows only its
                               // own room's rates, and once an earlier room is
                               // picked, only rates of the same rate group that
@@ -4615,6 +4704,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                                         openPoliciesModal(
                                                           rate,
                                                           rateBlock,
+                                                          isMultiRoom
+                                                            ? slotRateValue(rate, roomSlotIndex, "totalRate")
+                                                            : rate.roomRateBasedOnRoomCount || rate.totalRate,
                                                         );
                                                       }}
                                                     >
@@ -4812,6 +4904,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                                           openPoliciesModal(
                                                             rate,
                                                             rateBlock,
+                                                            isMultiRoom
+                                                              ? slotRateValue(rate, roomSlotIndex, "totalRate")
+                                                              : rate.roomRateBasedOnRoomCount || rate.totalRate,
                                                           );
                                                         }}
                                                       >
@@ -5264,6 +5359,37 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                     )}
                   </div>
                 )}
+                {/* IWTX / X3 (apiId 12 / 15) re-check notice — only when the supplier
+                    answered with another price or another cancellation rule
+                    than the room list showed. */}
+                {(() => {
+                  const change = recheckChanges(selectedRate);
+                  if (!change || (!change.priceChanged && !change.termsChanged)) {
+                    return null;
+                  }
+                  const lastFreeDay =
+                    change.label === REFUND_FLEXIBLE
+                      ? formatDeadlineDay(change.cutoff)
+                      : null;
+                  return (
+                    <div className="alert alert-warning py-2" role="alert">
+                      {change.priceChanged && (
+                        <div className="fw-semibold">
+                          Rate re-checked — the price has changed since search:{" "}
+                          {formatPrice(change.before)} → {formatPrice(change.after)}.
+                          Please review before booking.
+                        </div>
+                      )}
+                      {change.termsChanged && (
+                        <div className="fw-semibold">
+                          The cancellation terms have changed since search: now{" "}
+                          {refundLabelText(change.label)}
+                          {lastFreeDay ? `, free until ${lastFreeDay}, 11:59 PM (UAE)` : ""}.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
                 {/* GoGlobal (apiId 21) valuation banner — surfaces the
                     Booking-Valuation outcome (price change / cancellation
                     deadline / late remarks) before the operator commits.
@@ -5582,7 +5708,10 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
             <FaTimesCircle className="me-2" />
             Cancellation Policies
           </h6>
-          {policiesModalData.isGrn ? (
+          {policiesModalData.summary ? (
+            /* IWTX: what cancelling costs and from when, in plain words. */
+            <CancellationSummary summary={policiesModalData.summary} />
+          ) : policiesModalData.isGrn ? (
             /* GRN: category (Fully / Partially / Non-refundable), "Free
                cancellation until … IST", penalty timeline, no-show fee and
                the IST note — from GrnCancellationPolicyMapper. Search-time

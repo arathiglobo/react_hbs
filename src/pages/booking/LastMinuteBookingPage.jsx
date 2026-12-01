@@ -32,6 +32,7 @@ import {
 } from "../../utils/lastMinuteApiHotels";
 import "../../styles/HotelSearch.css";
 import { isAgentLogin } from "../../utils/supplierDisplay";
+import { isSupplierLogin } from "../../utils/supplierBookingAccess";
 import {
   NO_REFUND_POLICY,
   isRefundPolicyActive,
@@ -250,6 +251,11 @@ export default function LastMinuteBookingPage() {
     ? activeRole === "AGENT"
     : storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN");
 
+  // A Supplier login has no agent: the picker is hidden and the search runs
+  // without one, instead of falling back to agent 1.
+  const isSupplier = isSupplierLogin();
+  const defaultAgentId = isSupplier ? null : 1;
+
   // Logged-in agent's name — for agent logins the booking is done by the
   // agent themselves, so the "Booking Done By Employee" picker is hidden and
   // this name is shown instead. Empty for admin/staff.
@@ -450,7 +456,7 @@ export default function LastMinuteBookingPage() {
 
   useEffect(() => {
     loadCountries();
-    loadAgents();
+    if (!isSupplier) loadAgents();
   }, []);
 
   // ── Display currency (search rates are quoted in AED; this lets the
@@ -568,7 +574,7 @@ export default function LastMinuteBookingPage() {
     const e = {};
     if (!selectedDestination) e.destination = "Destination is required";
     if (!selectedNationality) e.nationality = "Nationality is required";
-    if (!isAgentRole && !agent) e.agent = "Agent is required";
+    if (!isAgentRole && !isSupplier && !agent) e.agent = "Agent is required";
     if (!checkIn) e.checkIn = "Check-in date is required";
     if (!checkOut) e.checkOut = "Check-out date is required";
     if (checkIn && (checkIn < today || checkIn > maxCheckIn)) {
@@ -630,7 +636,7 @@ export default function LastMinuteBookingPage() {
     // Runs before both searches so it gets on the wire even if they fail; it
     // never throws.
     logAgentSearch({
-      agentId: (isAgentRole ? selfAgentId : agent) || 1,
+      agentId: (isAgentRole ? selfAgentId : agent) || defaultAgentId,
       agentName: loggedInAgentName,
       destinationId: selectedDestination?.value,
       destinationLabel: selectedDestination?.label,
@@ -662,7 +668,7 @@ export default function LastMinuteBookingPage() {
         checkIn,
         checkOut,
         rooms,
-        agentId: (isAgentRole ? selfAgentId : agent) || 1,
+        agentId: (isAgentRole ? selfAgentId : agent) || defaultAgentId,
       });
 
       // Merge helper: inhouse rows are keyed by numeric hotelId, API rows by
@@ -860,7 +866,7 @@ export default function LastMinuteBookingPage() {
                     preserved bit-for-bit so behavior is unchanged. */}
                 <Row className="g-4">
                   {/* 1. Agent */}
-                  {!isAgentRole && (
+                  {!isAgentRole && !isSupplier && (
                   <Col lg={4} md={6}>
                     <Form.Group>
                       <Form.Label className="fw-semibold text-dark">Agent</Form.Label>

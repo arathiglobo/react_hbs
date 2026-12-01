@@ -13,12 +13,14 @@ import {
   Spinner,
   Pagination,
 } from "react-bootstrap";
-import { FaSearch, FaEye, FaInbox, FaUser, FaExclamationCircle } from "react-icons/fa";
+import { FaSearch, FaEye, FaInbox, FaUser, FaExclamationCircle, FaFileExcel } from "react-icons/fa";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
 import toast from "react-hot-toast";
 import RoomCountSummary from "../../components/RoomCountSummary";
+import AllBookingsExportModal from "./AllBookingsExportModal";
+import { downloadXlsx } from "../../utils/xlsxFile";
 import "../../styles/HotelBookingListModern.css";
 import "../../styles/AllBookingsList.css";
 
@@ -49,6 +51,9 @@ import "../../styles/AllBookingsList.css";
 //     be unusable.
 const PER_PAGE_OPTIONS = [10, 25, 50, 100];
 const SEARCH_ALL_PAGE_SIZE = 10000;
+// The Excel download reads every booking of the chosen dates in one go, which
+// can take longer than the shared 30-second request timeout.
+const EXPORT_TIMEOUT_MS = 180000;
 
 // Widths are proportional hints for the browser (table-layout: fixed +
 // width: 100% below). The layout fits inside the viewport without any
@@ -224,6 +229,75 @@ const toIsoDay = (dateString) => {
   return String(dateString).split("T")[0].trim();
 };
 
+// Booking Type / Check-in Date / search, as applied to one row. Used by the
+// table and by the Excel download, so both keep the same rows.
+const matchesPageFilters = (booking, { bookingType, checkIn, query }) => {
+  if (bookingType !== "all" && booking.bookingType !== bookingType) {
+    return false;
+  }
+  if (checkIn && toIsoDay(booking.checkInDate) !== checkIn) {
+    return false;
+  }
+  if (!query) return true;
+  return [
+    booking.bookingCode,
+    booking.agentName,
+    booking.primaryGuestName,
+    booking.referenceNumber,
+    booking.hotelName,
+    booking.bookingType,
+    formatDate(booking.bookingDate),
+    formatDate(booking.checkInDate),
+    formatDate(booking.checkOutDate),
+    booking.checkInDate,
+    booking.checkOutDate,
+    formatDeadlineDate(booking.deadlineDate),
+    booking.confirmationStatus,
+  ]
+    .map((val) => String(val ?? "").toLowerCase())
+    .some((val) => val.includes(query));
+};
+
+// Columns of the Excel download — the table's columns in the same order, with
+// the same labels and values (Action, a button, is left out). Keep in step
+// with the <thead> / <tbody> below. Two cells that stack several pieces on
+// screen hold them all here too: Hotel carries its booking type, No. of Rooms
+// its per-room-type lines.
+const EXPORT_COLUMNS = [
+  { header: "SN", width: 6, type: "number", value: (b, index) => index + 1 },
+  { header: "Agent Name", width: 26, adminOnly: true, value: (b) => b.agentName },
+  { header: "Supplier", width: 14, adminOnly: true, value: (b) => b.supplierName },
+  { header: "Pax Name", width: 26, value: (b) => b.primaryGuestName },
+  { header: "Pax", width: 6, type: "number", value: (b) => b.pax },
+  { header: "Rsvn Ref", width: 18, value: (b) => b.bookingCode },
+  { header: "Hotel Conf", width: 18, value: (b) => b.confirmationNumber },
+  { header: "Book Date", width: 12, type: "date", value: (b) => toIsoDay(b.bookingDate) },
+  {
+    header: "Hotel",
+    width: 38,
+    value: (b) => [b.hotelName, b.bookingType && `(${b.bookingType})`].filter(Boolean).join(" "),
+  },
+  { header: "Booker", width: 20, value: (b) => b.bookerName },
+  { header: "Check In", width: 12, type: "date", value: (b) => toIsoDay(b.checkInDate) },
+  { header: "Check Out", width: 12, type: "date", value: (b) => toIsoDay(b.checkOutDate) },
+  {
+    header: "No. of Rooms",
+    width: 28,
+    value: (b) => {
+      const count = Number(b.totalRooms) || 0;
+      if (count <= 0) return "";
+      return [
+        `${count} ${count === 1 ? "Room" : "Rooms"}`,
+        ...(b.roomSummary || []).map((line) => `${line.count} × ${line.roomType}`),
+      ].join("\n");
+    },
+  },
+  { header: "Deadline Date", width: 14, type: "isoDate", value: (b) => toIsoDay(b.deadlineDate) },
+  { header: "Payment Mode", width: 20, value: (b) => getPaymentModeLabel(b) },
+  { header: "Payment Status", width: 17, value: (b) => getPaymentStatusLabel(b) },
+  { header: "Status", width: 16, value: (b) => resolveStatus(b).label },
+];
+
 // Colour each "/"-separated segment of a confirmation status
 // independently — identical to HotelBookingList.jsx's statusSegColor /
 // renderColoredStatus.
@@ -266,6 +340,8 @@ const AllBookingsList = () => {
   const [pageState, setPageState] = useState({ page: 1, perPage: 10 });
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
+  const [showExport, setShowExport] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const currentPage = pageState.page;
   const currentPerPage = pageState.perPage;
@@ -335,37 +411,19 @@ const AllBookingsList = () => {
 
   // Filter bookings based on Booking Type, Check-in Date and search —
   // identical shape to HotelBookingList's filteredBookings memo.
-  const filteredBookings = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const checkInPick = (checkInDateFilter || "").trim();
+  const pageFilters = useMemo(
+    () => ({
+      bookingType: bookingTypeFilter,
+      checkIn: (checkInDateFilter || "").trim(),
+      query: search.trim().toLowerCase(),
+    }),
+    [search, checkInDateFilter, bookingTypeFilter],
+  );
 
-    return bookings.filter((booking) => {
-      if (bookingTypeFilter !== "all" && booking.bookingType !== bookingTypeFilter) {
-        return false;
-      }
-      if (checkInPick && toIsoDay(booking.checkInDate) !== checkInPick) {
-        return false;
-      }
-      if (!query) return true;
-      return [
-        booking.bookingCode,
-        booking.agentName,
-        booking.primaryGuestName,
-        booking.referenceNumber,
-        booking.hotelName,
-        booking.bookingType,
-        formatDate(booking.bookingDate),
-        formatDate(booking.checkInDate),
-        formatDate(booking.checkOutDate),
-        booking.checkInDate,
-        booking.checkOutDate,
-        formatDeadlineDate(booking.deadlineDate),
-        booking.confirmationStatus,
-      ]
-        .map((val) => String(val ?? "").toLowerCase())
-        .some((val) => val.includes(query));
-    });
-  }, [bookings, search, checkInDateFilter, bookingTypeFilter]);
+  const filteredBookings = useMemo(
+    () => bookings.filter((booking) => matchesPageFilters(booking, pageFilters)),
+    [bookings, pageFilters],
+  );
 
   const filteredCount = filteredBookings.length;
   const displayedBookings = useMemo(() => {
@@ -395,6 +453,79 @@ const AllBookingsList = () => {
       return;
     }
     navigate(`${row.detailRoute}${row.bookingId}`);
+  };
+
+  // Excel download popup: the dates it opens with (the Time Period, when a
+  // year is picked) and the page filters it says are also applied.
+  const exportPeriod = useMemo(() => {
+    if (!selectedYear) return { from: "", to: "" };
+    if (!selectedMonth) return { from: `${selectedYear}-01-01`, to: `${selectedYear}-12-31` };
+    const month = String(selectedMonth).padStart(2, "0");
+    const lastDay = new Date(Number(selectedYear), Number(selectedMonth), 0).getDate();
+    return {
+      from: `${selectedYear}-${month}-01`,
+      to: `${selectedYear}-${month}-${String(lastDay).padStart(2, "0")}`,
+    };
+  }, [selectedMonth, selectedYear]);
+
+  const exportFilterLabels = [
+    bookingTypeFilter !== "all" && `Booking Type: ${bookingTypeFilter}`,
+    checkInDateFilter && `Check-in Date: ${formatDate(checkInDateFilter)}`,
+    search.trim() && `Search: "${search.trim()}"`,
+  ].filter(Boolean);
+
+  // Every booking of the chosen Book Dates — all pages, not only the rows on
+  // screen — from the same endpoint the table reads.
+  const fetchBookingsForExport = async (fromDate, toDate) => {
+    const rows = [];
+    for (let page = 0; ; page += 1) {
+      const { data } = await axiosInstance.get("/api/unified-bookings/list", {
+        params: { fromDate, toDate, page, size: SEARCH_ALL_PAGE_SIZE },
+        timeout: EXPORT_TIMEOUT_MS,
+      });
+      if (!data?.success || !data.bookings) {
+        throw new Error("Unexpected unified bookings answer");
+      }
+      rows.push(...(Array.isArray(data.bookings.content) ? data.bookings.content : []));
+      if (page + 1 >= (data.bookings.totalPages || 0)) return rows;
+    }
+  };
+
+  const handleExport = async (fromDate, toDate) => {
+    setExporting(true);
+    try {
+      const fetched = await fetchBookingsForExport(fromDate, toDate);
+      const rows = fetched.filter((b) => {
+        // The server already narrowed to these dates; re-checked here so the
+        // file is right even against a server without that filter.
+        const bookDay = toIsoDay(b.bookingDate);
+        return bookDay >= fromDate && bookDay <= toDate && matchesPageFilters(b, pageFilters);
+      });
+      if (rows.length === 0) {
+        toast.error("No bookings found for the chosen dates");
+        return;
+      }
+      const columns = EXPORT_COLUMNS.filter((col) => !col.adminOnly || role === "admin");
+      downloadXlsx({
+        fileName: `all-bookings_${fromDate}_to_${toDate}.xlsx`,
+        sheetName: "All Bookings",
+        columns,
+        // "-" is the table's placeholder for a missing value; the file leaves
+        // the cell empty instead.
+        rows: rows.map((b, index) =>
+          columns.map((col) => {
+            const value = col.value(b, index);
+            return value === "-" ? "" : value;
+          }),
+        ),
+      });
+      toast.success(`Downloaded ${rows.length} ${rows.length === 1 ? "booking" : "bookings"}`);
+      setShowExport(false);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Could not download the bookings. Please try again.");
+    } finally {
+      setExporting(false);
+    }
   };
 
   // +1 for the Payment Status column.
@@ -525,6 +656,19 @@ const AllBookingsList = () => {
                             Clear
                           </Button>
                         </div>
+                      </Col>
+                      <Col xs={12} md="auto" className="ms-md-auto">
+                        <Button
+                          variant="outline-success"
+                          size="sm"
+                          onClick={() => setShowExport(true)}
+                          disabled={exporting}
+                          title="Download the bookings between two dates"
+                          style={{ fontSize: "0.85rem", height: "46px", whiteSpace: "nowrap" }}
+                        >
+                          <FaFileExcel className="me-1" />
+                          Excel
+                        </Button>
                       </Col>
                     </Row>
                   </Card.Body>
@@ -903,6 +1047,16 @@ const AllBookingsList = () => {
                 </Card.Body>
               </Card>
             )}
+
+            <AllBookingsExportModal
+              show={showExport}
+              onHide={() => setShowExport(false)}
+              onDownload={handleExport}
+              downloading={exporting}
+              initialFrom={exportPeriod.from}
+              initialTo={exportPeriod.to}
+              activeFilters={exportFilterLabels}
+            />
           </Container>
         </main>
       </div>
@@ -931,13 +1085,12 @@ function thStyle(textAlign, width) {
   };
 }
 
-// Notification cell — identical logic to HotelBookingList.jsx's inline
-// status renderer: collapses a "Confirmed / ReConfirmed" history label
-// to just the latest state, shows On-Request rooms as orange "On
-// Request" even though the engine stamps them Confirmed, colors
-// Confirmed/ReConfirmed green, Not Confirmed red with a hint icon, and
-// any other/combined status (e.g. Cancelled) via per-segment coloring.
-function NotificationCell({ booking: b }) {
+// Status of a row as the Status column shows it — identical logic to
+// HotelBookingList.jsx's inline status renderer: collapses a "Confirmed /
+// ReConfirmed" history label to just the latest state and shows On-Request
+// rooms as "On Request" even though the engine stamps them Confirmed. Read by
+// NotificationCell below and by the Excel download.
+function resolveStatus(b) {
   const rawStatus = String(b.confirmationStatus || "");
   const rawSegments = rawStatus.split("/").map((seg) => seg.trim());
   const isConfirmHistoryCompound =
@@ -945,28 +1098,42 @@ function NotificationCell({ booking: b }) {
     rawSegments.every((seg) => ["confirmed", "reconfirmed"].includes(seg.replace(/\s+/g, "").toLowerCase()));
   const effectiveStatus = isConfirmHistoryCompound ? rawSegments[rawSegments.length - 1] : rawStatus;
   const normalizedStatus = effectiveStatus.replace(/\s+/g, "").toLowerCase();
-  const isConfirmed = normalizedStatus === "confirmed";
-  const isReconfirmed = normalizedStatus === "reconfirmed";
-  const isNotConfirmed = normalizedStatus === "notconfirmed";
-  const showConfirmIcon = isNotConfirmed;
 
   const isOnRequestRoom = /^on\s*request$/i.test(String(b.roomStatus || "").trim());
   const isOnRequestStillPending = isOnRequestRoom && !b.onRequestConfirmed;
-  if (isOnRequestStillPending && isConfirmed) {
+  if (normalizedStatus === "confirmed") {
+    return isOnRequestStillPending
+      ? { kind: "onRequestPending", label: "On Request" }
+      : { kind: "confirmed", label: "Confirmed" };
+  }
+  if (normalizedStatus === "reconfirmed") return { kind: "reconfirmed", label: "ReConfirmed" };
+  if (normalizedStatus === "notconfirmed") return { kind: "notConfirmed", label: "Not Confirmed" };
+  return { kind: "other", label: effectiveStatus || "-" };
+}
+
+// Notification cell — colors On Request orange, Confirmed/ReConfirmed
+// green, Not Confirmed red with a hint icon, and any other/combined status
+// (e.g. Cancelled) via per-segment coloring.
+function NotificationCell({ booking: b }) {
+  const { kind, label } = resolveStatus(b);
+  const isNotConfirmed = kind === "notConfirmed";
+  const showConfirmIcon = isNotConfirmed;
+
+  if (kind === "onRequestPending") {
     return (
       <span style={{ color: "#e67e22", padding: "0.32rem 0.6rem", fontSize: "0.82rem", fontWeight: "600", borderRadius: "0.375rem", display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
         On Request
       </span>
     );
   }
-  if (isConfirmed) {
+  if (kind === "confirmed") {
     return (
       <span style={{ color: "#06a301", padding: "0.32rem 0.6rem", fontSize: "0.82rem", fontWeight: "600", borderRadius: "0.375rem", display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
         Confirmed
       </span>
     );
   }
-  if (isReconfirmed) {
+  if (kind === "reconfirmed") {
     return (
       <span style={{ color: "#06a301", padding: "0.32rem 0.6rem", fontSize: "0.82rem", fontWeight: "600", borderRadius: "0.375rem", display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
         ReConfirmed
@@ -974,7 +1141,6 @@ function NotificationCell({ booking: b }) {
     );
   }
 
-  const label = isNotConfirmed ? "Not Confirmed" : effectiveStatus || "-";
   return (
     <div
       className="d-inline-flex align-items-center justify-content-center gap-2"
