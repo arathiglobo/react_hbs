@@ -63,6 +63,7 @@ import {
 } from "../booking/packagebooking/supplierHotels";
 import { useFeatureFlag } from "../../config/FeatureFlagsContext";
 import { isAgentLogin } from "../../utils/supplierDisplay";
+import { isCancelChargeRefusal } from "../../utils/packageCancelCharge";
 import {
   FulfilmentStatusBadge,
   SupplierFulfilmentCell,
@@ -387,6 +388,10 @@ export default function PackageBookingDetailView() {
   // Mandatory reason, matching the hotel detail view's Cancel modal. Sent as
   // `reason` on the cancel request and persisted on the booking.
   const [cancellationReason, setCancellationReason] = useState("");
+  // Set when the backend refuses the cancel because the hotel's supplier would
+  // charge for it now: the modal shows it, and cancelling needs the tick.
+  const [cancelCharge, setCancelCharge] = useState(null);
+  const [acceptCancelCharge, setAcceptCancelCharge] = useState(false);
   const [showReconfirmModal, setShowReconfirmModal] = useState(false);
   const [isReconfirming, setIsReconfirming] = useState(false);
   // Client location captured when the user opens the Reconfirm / Cancel
@@ -682,6 +687,12 @@ export default function PackageBookingDetailView() {
   // Sends the resolved client location alongside the cancel request so the
   // backend can stamp cancelled_booking_location / cancelled_ip_address —
   // the IP is resolved server-side from the HTTP request itself.
+  const resetCancelForm = () => {
+    setCancellationReason("");
+    setCancelCharge(null);
+    setAcceptCancelCharge(false);
+  };
+
   const confirmCancelBooking = async () => {
     if (!bookingId) return;
     // Cancellation reason is mandatory — the modal marks the field with an
@@ -697,20 +708,31 @@ export default function PackageBookingDetailView() {
       setIsCancelling(true);
       const response = await axiosInstance.put(
         `/api/v1/package-booking/cancel/${bookingId}`,
-        { bookingLocation: cancelLocation, reason },
+        {
+          bookingLocation: cancelLocation,
+          reason,
+          ...(cancelCharge && acceptCancelCharge
+            ? { acceptCancellationCharges: "true" }
+            : {}),
+        },
       );
       if (response.data && response.data.status === "success") {
         toast.success(
           response.data.message || "Booking cancelled successfully"
         );
         setShowCancelModal(false);
-        setCancellationReason("");
+        resetCancelForm();
         navigate(-1);
       } else {
         toast.error(response.data?.message || "Failed to cancel booking");
       }
     } catch (error) {
       console.error("Error cancelling booking:", error);
+      if (isCancelChargeRefusal(error)) {
+        setCancelCharge(error.response.data.message);
+        setAcceptCancelCharge(false);
+        return;
+      }
       toast.error(
         error.response?.data?.message ||
           "Error cancelling booking. Please try again."
@@ -2815,7 +2837,7 @@ export default function PackageBookingDetailView() {
         onHide={() => {
           if (!isCancelling) {
             setShowCancelModal(false);
-            setCancellationReason("");
+            resetCancelForm();
           }
         }}
         centered
@@ -2900,6 +2922,24 @@ export default function PackageBookingDetailView() {
                 Cancellation reason is required.
               </Form.Control.Feedback>
             </Form.Group>
+            {cancelCharge && (
+              <div
+                className="alert alert-danger text-start mt-3 mb-0"
+                style={{ fontSize: "0.9rem" }}
+              >
+                <FaExclamationCircle className="me-2" />
+                {cancelCharge}
+                <Form.Check
+                  type="checkbox"
+                  id="packageAcceptCancelCharge"
+                  className="mt-2 fw-semibold"
+                  label="I accept this charge and want to cancel the booking."
+                  checked={acceptCancelCharge}
+                  onChange={(e) => setAcceptCancelCharge(e.target.checked)}
+                  disabled={isCancelling}
+                />
+              </div>
+            )}
           </div>
         </Modal.Body>
         <Modal.Footer
@@ -2912,7 +2952,7 @@ export default function PackageBookingDetailView() {
             variant="secondary"
             onClick={() => {
               setShowCancelModal(false);
-              setCancellationReason("");
+              resetCancelForm();
             }}
             disabled={isCancelling}
           >
@@ -2921,7 +2961,11 @@ export default function PackageBookingDetailView() {
           <Button
             variant="danger"
             onClick={confirmCancelBooking}
-            disabled={isCancelling || !cancellationReason.trim()}
+            disabled={
+              isCancelling ||
+              !cancellationReason.trim() ||
+              (!!cancelCharge && !acceptCancelCharge)
+            }
           >
             {isCancelling ? (
               <>

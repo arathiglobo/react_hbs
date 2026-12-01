@@ -31,6 +31,7 @@ import { toast } from "react-hot-toast";
 import { FaCar, FaChevronDown, FaHotel, FaPlane, FaTicketAlt } from "react-icons/fa";
 import axiosInstance from "../../components/AxiosInstance";
 import { isAgentLogin } from "../../utils/supplierDisplay";
+import { postWithChargeConfirm } from "../../utils/packageCancelCharge";
 
 const BASE = "/api/v1/package-booking/service-fulfilment";
 const REJECT_BASE = "/api/v1/package-booking/fulfilment";
@@ -2098,9 +2099,13 @@ const RejectModal = ({ show, bookingId, onHide, onDone }) => {
     if (!ok) return;
     setSaving(true);
     try {
-      const res = await axiosInstance.post(`${REJECT_BASE}/${bookingId}/reject`, {
-        reason: reason.trim(),
-      });
+      const res = await postWithChargeConfirm((accept) =>
+        axiosInstance.post(`${REJECT_BASE}/${bookingId}/reject`, {
+          reason: reason.trim(),
+          ...accept,
+        }),
+      );
+      if (!res) return;
       toast.success(res?.data?.message || "Booking rejected and cancelled.");
       onDone();
       onHide();

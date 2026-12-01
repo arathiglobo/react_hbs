@@ -60,6 +60,7 @@ import {
   buildInhouseMultiBookingData,
 } from "../utils/inhouseBookingData";
 import RoomFilters from "../components/roomlist/RoomFilters";
+import CancellationSummary from "../components/roomlist/CancellationSummary";
 import useRoomFilters from "../hooks/useRoomFilters";
 import { roomTypeNameForRate } from "../utils/mealPlanCategory";
 import {
@@ -70,13 +71,19 @@ import {
   grnPolicyFromRate,
 } from "../components/grn/GrnPolicy";
 import {
+  DEADLINE_TIME_EOD,
   RateDeadlinePill,
+  formatDeadlineDay,
   resolveInhouseDeadline,
 } from "../utils/rateDeadline";
+import { describeCancellation } from "../utils/cancellationSummary";
 import RefundBadge from "../components/RefundBadge";
 import {
+  REFUND_FLEXIBLE,
   labelOfRate,
+  recheckChanges,
   refundFilterOfPolicy,
+  refundLabelText,
   repricedTerms,
 } from "../utils/refundLabel";
 import { sanitizeSupplierHtml } from "../utils/safeHtml";
@@ -163,6 +170,22 @@ const repricedHotelOrThrow = (resp) => {
   err.response = { data: { message } };
   throw err;
 };
+
+/**
+ * IWTX (12) / X3 (15): what the room list showed for the picked rate, kept on
+ * the re-checked rate so the Room Details pop-up can say what changed
+ * (recheckChanges).
+ */
+const searchedFigures = (apiId, rate) =>
+  (apiId === 12 || apiId === 15) && rate
+    ? {
+        searched: {
+          rate: rate.totalRate,
+          nonRefundable: rate.nonRefundable,
+          refundTerms: rate.refundTerms,
+        },
+      }
+    : {};
 
 /**
  * Every adult of a searched room, for the IWTX / X3 re-check. The re-check used
@@ -829,7 +852,8 @@ const ExternalApiRoomList = () => {
     }
   };
 
-  const openPoliciesModal = async (rate, hotelDetail) => {
+  // `roomPrice` is the price the rate's card shows, for the charges in the modal.
+  const openPoliciesModal = async (rate, hotelDetail, roomPrice) => {
     const label = [rate?.roomCategory, rate?.mealPlan]
       .filter(Boolean)
       .join(" • ");
@@ -982,6 +1006,19 @@ const ExternalApiRoomList = () => {
         selectedRoomLabel: label,
         nonRefundable: isNonRefundable,
         deadlineDate: isGoGlobal ? rate?.deadlineDate || null : null,
+        // IWTX: the terms in plain words instead of the supplier's raw rows.
+        summary:
+          Number(supplierApiId) === apiIdMapping.IWTX
+            ? describeCancellation({
+                terms: rate?.refundTerms,
+                rows: cancellation,
+                price: roomPrice ?? rate?.totalRate,
+                nights: stayNights,
+                checkIn: roomData?.payload?.checkInDate,
+                formatPrice,
+                timeLabel: DEADLINE_TIME_EOD,
+              })
+            : null,
         // Marks the modal content the T&C fetch below belongs to, so a late
         // response never lands on a modal since reopened for another rate.
         inhouseTermsFor:
@@ -2681,7 +2718,12 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
               mealPlan: room.mealPlan,
               contractLabel: room.contractLabel,
               nonRefundable: room.nonRefundable,
-              refundTerms: repricedTerms(room.nonRefundable, rate.refundTerms),
+              refundTerms: repricedTerms(
+                room.nonRefundable,
+                rate.refundTerms,
+                room.refundTerms,
+              ),
+              ...searchedFigures(currentApiId, rate),
               // IWTX Rate = total for stay (matches the room-list card).
               // rateDetails.rate is per-night, which was previously used
               // here and silently under-priced the booking. Both fields
@@ -2698,11 +2740,12 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
               roomTypeCode: room.roomTypeCode ?? rate.roomTypeCode,
               mealPlanCode: room.mealPlanCode ?? rate.mealPlanCode,
               contractTokenId: room.contractTokenId ?? rate.contractTokenId,
-              // Carry the search-time cancellation policies through so
-              // ApiBookingPageForHotels can compute the deadlineDate
-              // (2 days before the earliest fromDate). Without this the
-              // deadline column on the booking list stays blank.
-              cancellationPolicy: rate.cancellationPolicies || [],
+              // The re-check's own policy rows when it sends them, else
+              // the search-time ones, so ApiBookingPageForHotels can
+              // show and save the policy the booking is made under.
+              cancellationPolicy: room.cancellationPolicies?.length
+                ? room.cancellationPolicies
+                : rate.cancellationPolicies || [],
             }));
 
           setSelectedRate(accurateRates);
@@ -3325,7 +3368,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 refundTerms: repricedTerms(
                   room.nonRefundable,
                   selectedRooms[i]?.selectedRate?.refundTerms,
+                  room.refundTerms,
                 ),
+                ...searchedFigures(currentApiId, selectedRooms[i]?.selectedRate),
                 rate: room.rate,
                 rateWithoutMarkup: room.rateWithoutMarkup,
                 currency: room.currCode,
@@ -3338,8 +3383,10 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 contractTokenId:
                   room.contractTokenId ??
                   selectedRooms[i]?.selectedRate?.contractTokenId,
-                cancellationPolicy:
-                  selectedRooms[i]?.selectedRate?.cancellationPolicies || [],
+                // The re-check's own policy rows, else the search-time ones.
+                cancellationPolicy: room.cancellationPolicies?.length
+                  ? room.cancellationPolicies
+                  : selectedRooms[i]?.selectedRate?.cancellationPolicies || [],
               };
             });
           } else {
@@ -3383,7 +3430,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 refundTerms: repricedTerms(
                   room.nonRefundable,
                   selectedRooms[i]?.selectedRate?.refundTerms,
+                  room.refundTerms,
                 ),
+                ...searchedFigures(currentApiId, selectedRooms[i]?.selectedRate),
                 // IWTX Rate = total for stay (matches the room-list card).
                 // rateDetails.rate is per-night, which was previously used
                 // here and silently under-priced the booking. Both fields
@@ -3403,11 +3452,11 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 contractTokenId:
                   room.contractTokenId ??
                   selectedRooms[i]?.selectedRate?.contractTokenId,
-                // Cancellation policies from search — needed so the
-                // booking page can compute deadlineDate. Same reason as
-                // single-room path.
-                cancellationPolicy:
-                  selectedRooms[i]?.selectedRate?.cancellationPolicies || [],
+                // The re-check's own policy rows, else the search-time
+                // ones. Same reason as the single-room path.
+                cancellationPolicy: room.cancellationPolicies?.length
+                  ? room.cancellationPolicies
+                  : selectedRooms[i]?.selectedRate?.cancellationPolicies || [],
               }));
           }
 
@@ -4655,6 +4704,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                                         openPoliciesModal(
                                                           rate,
                                                           rateBlock,
+                                                          isMultiRoom
+                                                            ? slotRateValue(rate, roomSlotIndex, "totalRate")
+                                                            : rate.roomRateBasedOnRoomCount || rate.totalRate,
                                                         );
                                                       }}
                                                     >
@@ -4852,6 +4904,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                                           openPoliciesModal(
                                                             rate,
                                                             rateBlock,
+                                                            isMultiRoom
+                                                              ? slotRateValue(rate, roomSlotIndex, "totalRate")
+                                                              : rate.roomRateBasedOnRoomCount || rate.totalRate,
                                                           );
                                                         }}
                                                       >
@@ -5304,6 +5359,37 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                     )}
                   </div>
                 )}
+                {/* IWTX / X3 (apiId 12 / 15) re-check notice — only when the supplier
+                    answered with another price or another cancellation rule
+                    than the room list showed. */}
+                {(() => {
+                  const change = recheckChanges(selectedRate);
+                  if (!change || (!change.priceChanged && !change.termsChanged)) {
+                    return null;
+                  }
+                  const lastFreeDay =
+                    change.label === REFUND_FLEXIBLE
+                      ? formatDeadlineDay(change.cutoff)
+                      : null;
+                  return (
+                    <div className="alert alert-warning py-2" role="alert">
+                      {change.priceChanged && (
+                        <div className="fw-semibold">
+                          Rate re-checked — the price has changed since search:{" "}
+                          {formatPrice(change.before)} → {formatPrice(change.after)}.
+                          Please review before booking.
+                        </div>
+                      )}
+                      {change.termsChanged && (
+                        <div className="fw-semibold">
+                          The cancellation terms have changed since search: now{" "}
+                          {refundLabelText(change.label)}
+                          {lastFreeDay ? `, free until ${lastFreeDay}, 11:59 PM (UAE)` : ""}.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
                 {/* GoGlobal (apiId 21) valuation banner — surfaces the
                     Booking-Valuation outcome (price change / cancellation
                     deadline / late remarks) before the operator commits.
@@ -5622,7 +5708,10 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
             <FaTimesCircle className="me-2" />
             Cancellation Policies
           </h6>
-          {policiesModalData.isGrn ? (
+          {policiesModalData.summary ? (
+            /* IWTX: what cancelling costs and from when, in plain words. */
+            <CancellationSummary summary={policiesModalData.summary} />
+          ) : policiesModalData.isGrn ? (
             /* GRN: category (Fully / Partially / Non-refundable), "Free
                cancellation until … IST", penalty timeline, no-show fee and
                the IST note — from GrnCancellationPolicyMapper. Search-time
