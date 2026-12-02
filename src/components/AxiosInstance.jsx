@@ -119,8 +119,15 @@ axiosInstance.interceptors.response.use(
       isRefreshing = true;
 
       try {
+        // Same base URL as every other call of this instance, so the refresh
+        // always reaches the backend that issued the login (and its cookie).
+        // It used to read REACT_APP_API_BASE_URL directly: when a build's
+        // baseURL was changed to "" (the TEST site on :8090 serves /api and
+        // /auth itself), logins went to TEST while refreshes still went to
+        // https://desertbeds.com, were refused, and every 401/403 ended in
+        // "Session Expired".
         const response = await axios.post(
-          `${process.env.REACT_APP_API_BASE_URL}/auth/refresh-token`,
+          `${axiosInstance.defaults.baseURL || ""}/auth/refresh-token`,
           {},
           {
             withCredentials: true,
