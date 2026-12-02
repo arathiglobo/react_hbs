@@ -349,6 +349,7 @@ import FlightBookingList from "./pages/list/FlightBookingList";
 // Feature access is driven by config/partnerFeatures.js + the backend
 // PartnerFeatureAccessFilter; see PrivateRoute's partner branch.
 import PartnerRegisterFromOut from "./pages/PartnerRegisterFromOut";
+import LoginRegistrationGuard from "./components/LoginRegistrationGuard";
 import PartnerApproval from "./pages/PartnerApproval";
 import PartnerApprovalDetail from "./pages/PartnerApprovalDetail";
 import PartnerDashboard from "./pages/PartnerDashboard";
@@ -366,13 +367,13 @@ export default function App() {
         <Route path="/" element={<Login />} />
         <Route path="/login" element={<Login />} />
         <Route path="/select-userRole" element={<SelectRole />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/hotel-register" element={<HotelRegisterFromOut />} />
+        <Route path="/register" element={<LoginRegistrationGuard type="AGENT"><Register /></LoginRegistrationGuard>} />
+        <Route path="/hotel-register" element={<LoginRegistrationGuard type="HOTEL"><HotelRegisterFromOut /></LoginRegistrationGuard>} />
         <Route path="/privacypolicy" element={<PrivacyPolicy />} />
         <Route path="/ContactDetails" element={<ContactDetails />} />
         <Route path="/Aboutus" element={<AboutUs />} />
-        <Route path="/supplier-register" element={<PartnerRegisterFromOut partnerType="SUPPLIER" />} />
-        <Route path="/dmc-register" element={<PartnerRegisterFromOut partnerType="DMC" />} />
+        <Route path="/supplier-register" element={<LoginRegistrationGuard type="SUPPLIER"><PartnerRegisterFromOut partnerType="SUPPLIER" /></LoginRegistrationGuard>} />
+        <Route path="/dmc-register" element={<LoginRegistrationGuard type="DMC"><PartnerRegisterFromOut partnerType="DMC" /></LoginRegistrationGuard>} />
         
        
      {/* Protected Routes */}
