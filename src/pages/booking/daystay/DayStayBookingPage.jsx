@@ -41,7 +41,11 @@ import {
   CCAVENUE_OUTCOME,
   confirmCCAvenuePayment,
 } from "../../../utils/ccavenuePayment";
-import { chargesFromLine } from "../../../utils/rateDeadline";
+import {
+  chargesFromLine,
+  isDeadlinePassed,
+  resolveInhouseDeadline,
+} from "../../../utils/rateDeadline";
 
 // Mirrors HotelBookingPage — the sole online-payment gateway surfaced when
 // the agent's available credit falls short of the booking amount. CCAvenue
@@ -281,27 +285,19 @@ export default function DayStayBookingPage() {
     (payload?.rateRow?.nonRefundable === undefined &&
       payload?.rateRow?.refundable === false);
   // Cancellation deadline computed EXACTLY like the backend stores it:
-  //   deadline = checkInDate − maxCancellationNights, at midnight.
+  //   deadline = checkInDate − maxCancellationNights − the in-house safety day
+  // through the shared helper HotelBookingPage and the room lists use, so the
+  // date can't drift from theirs. The whole day is free until 11:59 PM UAE.
   // Null until maxCancellationNights resolves or when there's no check-in
   // date to key off. The deadline-dependent flags below fall back to
   // safe "no deadline applies" behaviour while this is null.
-  const cancellationDeadline = useMemo(() => {
-    if (maxCancellationNights == null) return null;
-    const cinRaw = payload?.checkInDate;
-    if (!cinRaw) return null;
-    const cin = new Date(cinRaw);
-    if (isNaN(cin.getTime())) return null;
-    const d = new Date(cin);
-    d.setDate(d.getDate() - maxCancellationNights);
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, [maxCancellationNights, payload]);
-  const isOutsideDeadline = useMemo(() => {
-    if (!cancellationDeadline) return false;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return today > cancellationDeadline;
-  }, [cancellationDeadline]);
+  const cancellationDeadline = useMemo(
+    () => resolveInhouseDeadline(payload?.checkInDate, maxCancellationNights),
+    [maxCancellationNights, payload],
+  );
+  // Judged on the UAE date, not this computer's, like the server does. Not
+  // memoised, so a page left open over midnight (UAE) notices.
+  const isOutsideDeadline = isDeadlinePassed(cancellationDeadline);
   // Policy popup: "From 9th Jun 2027, cancellation charges will be applied" —
   // the day after cancellationDeadline, the deadline this page shows. Null for
   // a non-refundable rate (charged from booking) or with no deadline.
@@ -704,8 +700,10 @@ export default function DayStayBookingPage() {
   }, []);
 
   // ── Max cancellation nights — same endpoint HotelBookingPage uses.
-  // Deadline = checkInDate − maxCancellationNights (see the memo above),
-  // matching what the backend stores and what the Booking List shows.
+  // Deadline = checkInDate − maxCancellationNights − the safety day (see the
+  // memo above), matching what the backend stores and what the Booking List
+  // shows. checkIn picks the hotel policy that is valid on the stay date;
+  // without it the endpoint mixes the nights of every live policy.
   useEffect(() => {
     const hotelId = payload?.hotelId;
     if (!hotelId) {
@@ -714,7 +712,9 @@ export default function DayStayBookingPage() {
     }
     let cancelled = false;
     axiosInstance
-      .get(`/api/hotels/${hotelId}/max-cancellation-nights`)
+      .get(`/api/hotels/${hotelId}/max-cancellation-nights`, {
+        params: { checkIn: payload?.checkInDate },
+      })
       .then((res) => {
         if (cancelled) return;
         const n = Number(res?.data);
@@ -1004,8 +1004,8 @@ export default function DayStayBookingPage() {
           : [],
 
         // deadlineDate — same shape as HotelBookingPage
-        //   deadlineDate = checkInDate − maxCancellationNights, midnight,
-        // formatted as a LocalDateTime string. Backend re-derives the
+        //   deadlineDate = checkInDate − maxCancellationNights − the safety
+        // day, formatted as a LocalDateTime string. Backend re-derives the
         // authoritative value on create; we send the matching computed
         // value so the payload is consistent with what's stored.
         deadlineDate: cancellationDeadline

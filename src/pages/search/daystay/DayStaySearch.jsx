@@ -54,6 +54,10 @@ const PRICE_HISTOGRAM_BARS = 40;
 // Hotels per results page — the same 10 as /new-booking/hotel and Last Minute.
 const PAGE_SIZE = 10;
 
+// Shown when a hotel has no photo, or its photo fails to load: the same
+// "IMAGE NOT AVAILABLE" picture as /new-booking/hotel.
+const NO_IMAGE_SRC = "/images/not-available.jpg";
+
 // Page buttons, same rule as /new-booking/hotel and Last Minute: always the
 // first 3 and last 3 pages, plus the current page and its neighbours; "…" fills
 // each gap, and a gap of a single page shows that page instead. pageIndex is
@@ -2306,8 +2310,9 @@ export default function DayStaySearch() {
                           padding, flex-column main content that pushes
                           the price/button row to the card bottom, and
                           Hotel's badge-row + Rate-Available conventions.
-                          Day-Stay-specific pieces preserved: DAY STAY
-                          chip on the image, Day Stay Window green pill,
+                          The chip on the image shows the channel (INHOUSE).
+                          Day-Stay-specific pieces preserved: Day Stay
+                          Window green pill,
                           optional markup badge, Categories chip list,
                           and the pax breakdown under the price. */}
                       <div
@@ -2339,15 +2344,18 @@ export default function DayStaySearch() {
                                 style={{ "--bs-aspect-ratio": "66.25%" }}
                               >
                                 <img
-                                  src={
-                                    hotel.hotelImage ||
-                                    "https://via.placeholder.com/480x270?text=Day+Stay"
-                                  }
+                                  src={hotel.hotelImage || NO_IMAGE_SRC}
                                   alt={hotel.hotelName}
                                   loading="lazy"
                                   onError={(e) => {
-                                    e.currentTarget.src =
-                                      "https://via.placeholder.com/480x270?text=Day+Stay";
+                                    // Once only: if the stand-in itself can't
+                                    // load, setting it again would loop.
+                                    if (
+                                      e.currentTarget.getAttribute("src") !==
+                                      NO_IMAGE_SRC
+                                    ) {
+                                      e.currentTarget.src = NO_IMAGE_SRC;
+                                    }
                                   }}
                                   className="img-cover"
                                 />
@@ -2381,7 +2389,14 @@ export default function DayStaySearch() {
                                       borderRadius: "10px",
                                     }}
                                   >
-                                    DAY STAY
+                                    {/* The channel, like the Hotel card's
+                                        pill. Contract rows carry no
+                                        channelType: they are Inhouse (same
+                                        default as the Channel filter). Was
+                                        the fixed text "DAY STAY". */}
+                                    {String(
+                                      hotel.channelType || "inhouse",
+                                    ).toUpperCase()}
                                   </span>
                                 )}
                               </div>
