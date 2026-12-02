@@ -438,8 +438,14 @@ export default function LongStayBookingDetailView() {
     detail?.bookingStatus === "CANCELLED" ||
     detail?.cancelStatus === true ||
     normalizedConf === "CANCELLED";
+  // Long Stay voucher email (2026-12-02): a booking made "Voucher Now" starts
+  // with bookingStatus RECONFIRMED and no reconfirmation flag. It is already
+  // reconfirmed and charged, so it gets the final Voucher / Invoice (and the
+  // emailed Voucher), not the Proforma pair and a second RECONFIRM.
   const isReconfirmed =
-    detail?.reconfirmation === true || normalizedConf === "RECONFIRMED";
+    detail?.reconfirmation === true ||
+    normalizedConf === "RECONFIRMED" ||
+    String(detail?.bookingStatus || "").toUpperCase() === "RECONFIRMED";
   const isRejected = normalizedConf === "REJECTED";
 
   // Availability origin captured at booking time. On-Request bookings carry a
