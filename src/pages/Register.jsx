@@ -141,7 +141,15 @@ const describeServerError = (error) => {
   let message = "";
   let fieldErrors = null;
 
-  if (typeof data === "string" && data.trim()) {
+  // An HTML page instead of an API reply: nginx answers some failures itself
+  // (413 when the upload is over its body-size limit, 502/504 when the
+  // backend is down or slow), so Spring never sees the request. The toast
+  // used to print that page's raw markup. Skip it and use the status-based
+  // messages below instead.
+  const isHtmlPage =
+    typeof data === "string" && /^\s*</.test(data) && /<(html|body|head|title)[\s>]/i.test(data);
+
+  if (typeof data === "string" && data.trim() && !isHtmlPage) {
     message = data.trim();
   } else if (data && typeof data === "object") {
     if (data.errors && typeof data.errors === "object" && !Array.isArray(data.errors)) {
@@ -166,7 +174,9 @@ const describeServerError = (error) => {
 
   if (!message) {
     if (res) {
-      if (res.status === 413) message = "The uploaded file is too large. Please choose a smaller file (max 10 MB).";
+      // No size in this text: nginx's limit (if it sent the 413) can be lower
+      // than the 10 MB the file picker allows.
+      if (res.status === 413) message = "The trade licence file is too large for the server to accept. Please upload a smaller file (a compressed PDF or a lower-resolution photo) and try again.";
       else if (res.status === 401 || res.status === 403) message = "The registration service refused the request. Please reload the page and try again.";
       else if (res.status >= 500) message = `The server could not process the registration (HTTP ${res.status}). Please try again in a moment.`;
       else message = `Registration failed (HTTP ${res.status}).`;
