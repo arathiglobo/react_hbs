@@ -1698,7 +1698,7 @@ export default function HotelSearch({
   }, [isAgentRole]);
 
   // Default the display currency to the agent's configured currency (instead
-  // of AED): admins use the picked agent, agent logins their own id. Rates are
+  // of AED) for agent logins (their own id); admins stay on AED. Rates are
   // still quoted in AED — this only sets the initial dropdown selection so the
   // operator sees the agent's currency by default. Stops once the operator
   // changes the currency manually (currencyTouchedRef).
@@ -1708,6 +1708,11 @@ export default function HotelSearch({
 
   const currencyAgentId = isAgentRole ? selfAgentId : agent;
   useEffect(() => {
+    // Default currency AED (2026-12-03): admin/staff logins keep AED instead of
+    // switching to the picked agent's currency (e.g. USD); they can still
+    // change it in the Currency dropdown. Agent logins (dropdown hidden) keep
+    // their configured currency. Remove this line to restore the old default.
+    if (!isAgentRole) return;
     if (currencyTouchedRef.current) return;
     if (!currencyAgentId || currencyOptions.length === 0) return;
     let cancelled = false;
@@ -1721,7 +1726,7 @@ export default function HotelSearch({
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [currencyAgentId, currencyOptions]);
+  }, [currencyAgentId, currencyOptions, isAgentRole]);
 
   // The display code shown next to card prices — mirrors the last backend
   // response so admin-override picks and the agent's default currency both

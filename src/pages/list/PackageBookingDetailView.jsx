@@ -319,6 +319,23 @@ const formatDateTime = (dateString) => {
   return `${datePart}, ${timePart}`;
 };
 
+// Package cancelled footer like Hotel (2026-12-03): the "Booking Date :" line
+// under a cancelled booking's buttons, in the Hotel detail view's format
+// ("01 Dec 2026 12:12:05" — BookingDetailedView.jsx formatDateTime).
+const formatBookingDateLikeHotel = (value) => {
+  if (!value) return "-";
+  const str = String(value).trim();
+  const normalised = str.includes("T")
+    ? str
+    : str.length > 10
+      ? str.replace(" ", "T")
+      : `${str}T00:00:00`;
+  const d = new Date(normalised);
+  if (isNaN(d.getTime())) return "-";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getDate())} ${d.toLocaleString("default", { month: "short" })} ${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+
 export default function PackageBookingDetailView() {
   const { id: routeId } = useParams();
   const navigate = useNavigate();
@@ -1294,6 +1311,24 @@ export default function PackageBookingDetailView() {
   // cancelled.
   const isCancellable =
     listStatus !== "cancelled" && bookingDetails?.isCancelled !== true;
+
+  // Package cancelled footer like Hotel (2026-12-03): same agent-role gate as
+  // the Hotel detail view (BookingDetailedView.jsx isAgentRole) — a cancelled
+  // booking hides Confirmation No. / Booking Remark / Notes from Agent logins.
+  // currentActiveRole isn't set for single-role logins, so fall back to
+  // userRole. Visibility only; no API or permission change.
+  const footerActiveRole = String(
+    sessionStorage.getItem("currentActiveRole") || "",
+  )
+    .trim()
+    .toUpperCase();
+  const footerStoredRoles = String(
+    sessionStorage.getItem("userRole") || "",
+  ).toUpperCase();
+  const isAgentRole = footerActiveRole
+    ? footerActiveRole === "AGENT"
+    : footerStoredRoles.includes("AGENT") &&
+      !footerStoredRoles.includes("ADMIN");
 
   // Booking lifecycle events for the History modal — built from the detail
   // already loaded (no extra API call). Mirrors the Hotel booking detail
@@ -2372,6 +2407,93 @@ export default function PackageBookingDetailView() {
                     Proforma vs Final labels come from showsFinalDocs so a
                     booking cancelled while still "Confirmed" keeps the
                     Proforma labels the operator saw pre-cancel. */}
+                {/* Package cancelled footer like Hotel (2026-12-03): a
+                    cancelled booking now gets its own row, copied from the
+                    Hotel detail view's cancelled row (BookingDetailedView.jsx)
+                    as the client's screenshot shows it — INVOICE, ADD AGENT
+                    REFERENCE, CONFIRMATION NO., RESEND MAIL TO AGENT,
+                    BOOKING REMARK, NOTES, HISTORY, then the right-aligned
+                    "Booking Date :" line. Confirmation No. / Booking Remark /
+                    Notes are hidden from Agent logins, as on Hotel. The
+                    buttons open the same modals as before. The row below is
+                    now shown only for a live booking; its cancelled-booking
+                    branches (PROFORMA VOUCHER / PROFORMA INVOICE after a
+                    cancel) are left in place but no longer reached. */}
+                {!isCancellable && (
+                  <>
+                    <div
+                      style={{
+                        marginTop: "16px",
+                        marginBottom: "10px",
+                        display: "flex",
+                        gap: "8px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <button
+                        style={BTN_INFO}
+                        onClick={openInvoice}
+                        title="Invoice"
+                      >
+                        INVOICE
+                      </button>
+                      <button style={BTN_SKY} onClick={openAgentRefModal}>
+                        ADD AGENT REFERENCE
+                      </button>
+                      {!isAgentRole && (
+                        <button
+                          style={BTN_INDIGO}
+                          onClick={openConfirmationNoModal}
+                        >
+                          CONFIRMATION NO.
+                        </button>
+                      )}
+                      <button
+                        style={BTN_ORANGE}
+                        onClick={openResendMailModal}
+                        disabled={resendingMail || resendMailPreparing}
+                      >
+                        {resendingMail
+                          ? "SENDING..."
+                          : resendMailPreparing
+                            ? "LOADING..."
+                            : "RESEND MAIL TO AGENT"}
+                      </button>
+                      {!isAgentRole && (
+                        <button style={BTN_ACCENT} onClick={openRemarkModal}>
+                          BOOKING REMARK
+                        </button>
+                      )}
+                      {!isAgentRole && (
+                        <button style={BTN_NEUTRAL} onClick={openNotesModal}>
+                          NOTES
+                        </button>
+                      )}
+                      <button
+                        style={BTN_HISTORY}
+                        onClick={() => setShowHistoryModal(true)}
+                        title="Booking history"
+                      >
+                        HISTORY
+                      </button>
+                    </div>
+                    <div
+                      style={{
+                        textAlign: "right",
+                        fontSize: "0.8rem",
+                        color: "#555",
+                        paddingBottom: "8px",
+                      }}
+                    >
+                      Booking Date :{" "}
+                      {formatBookingDateLikeHotel(bookingDetails?.bookingDate)}
+                    </div>
+                  </>
+                )}
+                {/* Package cancelled footer like Hotel (2026-12-03): this
+                    row used to render for cancelled bookings too; it now
+                    shows only for a live booking (isCancellable). */}
+                {isCancellable && (
                 <div
                   className="d-flex gap-2 justify-content-start flex-wrap"
                   style={{ marginTop: "16px", marginBottom: "20px" }}
@@ -2457,6 +2579,7 @@ export default function PackageBookingDetailView() {
                     HISTORY
                   </button>
                 </div>
+                )}
               </>
             )}
           </Container>

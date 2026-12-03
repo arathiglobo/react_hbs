@@ -27,6 +27,7 @@ import TopBar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
 import { blockSupplierBooking } from "../../utils/supplierBookingAccess";
 import { labelOfRate, refundLabelText, statusText } from "../../utils/refundLabel";
+import { DEADLINE_TIME_EOD } from "../../utils/rateDeadline";
 import toast from "react-hot-toast";
 import {
   FaHistory, FaMapMarkerAlt, FaNetworkWired, FaCalendarAlt, FaClock,
@@ -604,6 +605,14 @@ export default function SeniorCitizenBookingDetailView() {
   };
 
   const cancelBooking = async () => {
+    // Cancel reason mandatory (2026-12-03): same as the Student, Govt/Airlines,
+    // Hotel and Day Stay pages. The button is already disabled without a
+    // reason; this guards any other way to submit (Enter key, a programmatic call).
+    const reason = (cancellationReason || "").trim();
+    if (!reason) {
+      toast.error("Please enter a cancellation reason.");
+      return;
+    }
     try {
       setCancellingBooking(true);
       const res = await axiosInstance.delete(`/api/senior-citizen-booking/${id}`, {
@@ -612,7 +621,9 @@ export default function SeniorCitizenBookingDetailView() {
         // and the IP-derived fallback also failed; the BE treats null as "no
         // capture" and the "Booking Cancelled" row renders "-".
         params: {
-          ...(cancellationReason ? { reason: cancellationReason } : {}),
+          // Cancel reason mandatory (2026-12-03) — was optional:
+          // ...(cancellationReason ? { reason: cancellationReason } : {}),
+          reason,
           bookingLocation: operatorLocation,
         },
       });
@@ -1241,7 +1252,9 @@ export default function SeniorCitizenBookingDetailView() {
                         />
                       </Col>
                       <Col md={6}>
-                        <InfoRow label="Agent" value={booking.agentId} />
+                        {/* Senior agent name (2026-12-03): company name, falling back to the id. Old line:
+                        <InfoRow label="Agent" value={booking.agentId} /> */}
+                        <InfoRow label="Agent" value={booking.agentName || booking.agentId} />
                         {booking.employeeName && (
                           <InfoRow label="Booked By Employee" value={booking.employeeName} />
                         )}
@@ -1250,7 +1263,11 @@ export default function SeniorCitizenBookingDetailView() {
                           value={
                             booking.deadlineDate ? (
                               <span style={{ color: "#dc3545", fontWeight: 600 }}>
-                                {booking.deadlineDate.replace("T", " ")}
+                                {/* Senior deadline time (2026-12-03): the backend counts the
+                                    whole deadline day as "by the deadline", so show its end
+                                    (as the Hotel and Govt pages do), not the stored 00:00:00.
+                                    Old line: {booking.deadlineDate.replace("T", " ")} */}
+                                {`${booking.deadlineDate.slice(0, 10)} ${DEADLINE_TIME_EOD}`}
                               </span>
                             ) : (
                               "-"
@@ -1825,22 +1842,37 @@ export default function SeniorCitizenBookingDetailView() {
               </div>
             </div>
           )}
-          <Form.Group>
-            <Form.Label>Cancellation Reason (optional)</Form.Label>
+          {/* Cancel reason mandatory (2026-12-03) — was:
+              <Form.Label>Cancellation Reason (optional)</Form.Label> */}
+          <Form.Group controlId="seniorCitizenCancellationReason">
+            <Form.Label>
+              Cancellation Reason <span className="text-danger">*</span>
+            </Form.Label>
             <Form.Control
               as="textarea"
               rows={3}
               value={cancellationReason}
               onChange={(e) => setCancellationReason(e.target.value)}
               placeholder="Reason for cancellation"
+              disabled={cancellingBooking}
+              isInvalid={!cancellationReason.trim()}
+              required
             />
+            <Form.Control.Feedback type="invalid">
+              Cancellation reason is required.
+            </Form.Control.Feedback>
           </Form.Group>
         </Modal.Body>
         <Modal.Footer>
           <Button variant="outline-secondary" onClick={() => setShowCancelModal(false)} disabled={cancellingBooking}>
             Close
           </Button>
-          <Button variant="danger" onClick={cancelBooking} disabled={cancellingBooking}>
+          <Button
+            variant="danger"
+            onClick={cancelBooking}
+            // Cancel reason mandatory (2026-12-03) — was: disabled={cancellingBooking}
+            disabled={cancellingBooking || !cancellationReason.trim()}
+          >
             {cancellingBooking ? <Spinner size="sm" /> : "Cancel Booking"}
           </Button>
         </Modal.Footer>

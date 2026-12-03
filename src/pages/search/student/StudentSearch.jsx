@@ -307,8 +307,8 @@ export default function StudentSearch() {
     { value: 1, label: "1 Star" },
   ];
 
-  // ── Display currency (rates are AED; converts for display). Defaults to
-  // the agent's configured currency; the chosen {code, factor} rides the
+  // ── Display currency (rates are AED; converts for display). Admins default
+  // to AED, agent logins to their configured currency; the chosen {code, factor} rides the
   // navigate state to the room list / booking page / create payload. ───────
   const [currencyOptions, setCurrencyOptions] = useState([]);
   const [selectedCurrency, setSelectedCurrency] = useState(null);
@@ -395,6 +395,11 @@ export default function StudentSearch() {
 
   const currencyAgentId = isAgentRole ? selfAgentId : agent;
   useEffect(() => {
+    // Default currency AED (2026-12-03): admin/staff logins keep AED instead of
+    // switching to the picked agent's currency (e.g. USD); they can still
+    // change it in the Currency dropdown. Agent logins (dropdown hidden) keep
+    // their configured currency. Remove this line to restore the old default.
+    if (!isAgentRole) return;
     if (currencyTouchedRef.current) return;
     if (!currencyAgentId || currencyOptions.length === 0) return;
     let cancelled = false;
@@ -410,7 +415,7 @@ export default function StudentSearch() {
     return () => {
       cancelled = true;
     };
-  }, [currencyAgentId, currencyOptions]);
+  }, [currencyAgentId, currencyOptions, isAgentRole]);
 
   const aedBaseRate = useMemo(() => {
     const aed = currencyOptions.find((o) => o.code === "AED");

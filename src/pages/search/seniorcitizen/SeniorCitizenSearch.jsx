@@ -306,8 +306,8 @@ export default function SeniorCitizenSearch() {
   ];
   const channelTypeOptions = [{ value: "inhouse", label: "Inhouse" }];
 
-  // ── Display currency (rates are AED; converts for display). Defaults to
-  // the agent's configured currency; the chosen {code, factor} rides the
+  // ── Display currency (rates are AED; converts for display). Admins default
+  // to AED, agent logins to their configured currency; the chosen {code, factor} rides the
   // navigate state to the room list / booking page / create payload. ───────
   const [currencyOptions, setCurrencyOptions] = useState([]);
   const [selectedCurrency, setSelectedCurrency] = useState(null);
@@ -542,6 +542,11 @@ export default function SeniorCitizenSearch() {
   // `agent` already holds the selected agent (admins) or the resolved own id
   // (agent logins, set above). Stops once the operator picks a currency.
   useEffect(() => {
+    // Default currency AED (2026-12-03): admin/staff logins keep AED instead of
+    // switching to the picked agent's currency (e.g. USD); they can still
+    // change it in the Currency dropdown. Agent logins (dropdown hidden) keep
+    // their configured currency. Remove this line to restore the old default.
+    if (!isAgentRole) return;
     if (currencyTouchedRef.current) return;
     if (!agent || currencyOptions.length === 0) return;
     let cancelled = false;
@@ -557,7 +562,7 @@ export default function SeniorCitizenSearch() {
     return () => {
       cancelled = true;
     };
-  }, [agent, currencyOptions]);
+  }, [agent, currencyOptions, isAgentRole]);
 
   const aedBaseRate = useMemo(() => {
     const aed = currencyOptions.find((o) => o.code === "AED");

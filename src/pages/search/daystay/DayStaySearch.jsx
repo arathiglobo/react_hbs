@@ -529,10 +529,15 @@ export default function DayStaySearch() {
   }, [isAgentRole]);
 
   // Default the display currency to the agent's configured currency.
-  // Admin: uses the picked agent id; Agent login: uses selfAgentId.
+  // Admin: stays on AED (see below); Agent login: uses selfAgentId.
   // Stops once the operator changes the currency manually.
   const currencyAgentId = isAgentRole ? selfAgentId : agent;
   useEffect(() => {
+    // Default currency AED (2026-12-03): admin/staff logins keep AED instead of
+    // switching to the picked agent's currency (e.g. USD); they can still
+    // change it in the Currency dropdown. Agent logins (dropdown hidden) keep
+    // their configured currency. Remove this line to restore the old default.
+    if (!isAgentRole) return;
     if (currencyTouchedRef.current) return;
     if (!currencyAgentId || currencyOptions.length === 0) return;
     let cancelled = false;
@@ -548,7 +553,7 @@ export default function DayStaySearch() {
     return () => {
       cancelled = true;
     };
-  }, [currencyAgentId, currencyOptions]);
+  }, [currencyAgentId, currencyOptions, isAgentRole]);
 
   // AED is the base the search rates arrive in. Normalise against its
   // stored value so AED→AED is always ×1 regardless of how the master

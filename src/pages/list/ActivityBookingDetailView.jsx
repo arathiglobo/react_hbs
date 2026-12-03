@@ -226,11 +226,20 @@ export default function ActivityBookingDetailView() {
 
   const handleCancelBooking = async () => {
     if (!booking) return;
+    // Cancel reason mandatory (2026-12-03): same as the Hotel page. The button
+    // is already disabled without a reason; this guards any other way to submit.
+    const reason = (cancellationReason || "").trim();
+    if (!reason) {
+      toast.error("Please enter a cancellation reason.");
+      return;
+    }
     try {
       setCancelling(true);
-      const params = cancellationReason.trim()
-        ? { reason: cancellationReason.trim() }
-        : undefined;
+      // Cancel reason mandatory (2026-12-03) — was optional:
+      // const params = cancellationReason.trim()
+      //   ? { reason: cancellationReason.trim() }
+      //   : undefined;
+      const params = { reason };
       const response = await axiosInstance.delete(
         `/api/tour-activity-booking/${id}/cancel`,
         { params },
@@ -1065,9 +1074,11 @@ export default function ActivityBookingDetailView() {
             Are you sure you want to cancel this booking?
           </p>
           <h5 className="mb-3 text-center">{code}</h5>
-          <Form.Group>
+          {/* Cancel reason mandatory (2026-12-03) — was:
+              Reason <span className="text-muted fw-normal">(optional)</span> */}
+          <Form.Group controlId="activityCancellationReason">
             <Form.Label className="small fw-semibold text-muted">
-              Reason <span className="text-muted fw-normal">(optional)</span>
+              Reason <span className="text-danger">*</span>
             </Form.Label>
             <Form.Control
               as="textarea"
@@ -1076,7 +1087,12 @@ export default function ActivityBookingDetailView() {
               value={cancellationReason}
               onChange={(e) => setCancellationReason(e.target.value)}
               disabled={cancelling}
+              isInvalid={!cancellationReason.trim()}
+              required
             />
+            <Form.Control.Feedback type="invalid">
+              Cancellation reason is required.
+            </Form.Control.Feedback>
           </Form.Group>
         </Modal.Body>
         <Modal.Footer className="justify-content-center border-0 pb-4">
@@ -1092,7 +1108,8 @@ export default function ActivityBookingDetailView() {
             variant="dark"
             className="px-4"
             onClick={handleCancelBooking}
-            disabled={cancelling}
+            // Cancel reason mandatory (2026-12-03) — was: disabled={cancelling}
+            disabled={cancelling || !cancellationReason.trim()}
           >
             {cancelling ? <Spinner size="sm" className="me-2" /> : "Yes, Cancel"}
           </Button>

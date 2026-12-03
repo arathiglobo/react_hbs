@@ -551,6 +551,13 @@ export default function LongStayBookingDetailView() {
 
   const cancelBooking = async () => {
     if (!bookingId) return;
+    // Cancel reason mandatory (2026-12-03): same as the Hotel page. The button
+    // is already disabled without a reason; this guards any other way to submit.
+    const reason = (cancellationReason || "").trim();
+    if (!reason) {
+      toast.error("Please enter a cancellation reason.");
+      return;
+    }
     try {
       setCancellingBooking(true);
       // Booking History audit — BE stamps bookingLocation onto
@@ -558,7 +565,9 @@ export default function LongStayBookingDetailView() {
       // the IP-derived fallback also failed; the BE treats null as "no capture"
       // and the "Booking Cancelled" history row renders "-".
       const params = { bookingLocation: operatorLocation };
-      if (cancellationReason.trim()) params.reason = cancellationReason.trim();
+      // Cancel reason mandatory (2026-12-03) — was optional:
+      // if (cancellationReason.trim()) params.reason = cancellationReason.trim();
+      params.reason = reason;
       await axiosInstance.post(
         `/api/longStayBooking/${bookingId}/cancel`,
         null,
@@ -2277,21 +2286,28 @@ export default function LongStayBookingDetailView() {
                           </div>
                         </div>
                       )}
+                      {/* Cancel reason mandatory (2026-12-03) — was:
+                          <span className="text-muted">(optional)</span> */}
                       <Form.Group controlId="cancellationReason">
                         <Form.Label className="fw-semibold">
                           Cancellation Reason{" "}
-                          <span className="text-muted">(optional)</span>
+                          <span className="text-danger">*</span>
                         </Form.Label>
                         <Form.Control
                           as="textarea"
                           rows={3}
-                          placeholder="Add a reason for cancellation (optional)"
+                          placeholder="Add a reason for cancellation"
                           value={cancellationReason}
                           onChange={(e) =>
                             setCancellationReason(e.target.value)
                           }
                           disabled={cancellingBooking}
+                          isInvalid={!cancellationReason.trim()}
+                          required
                         />
+                        <Form.Control.Feedback type="invalid">
+                          Cancellation reason is required.
+                        </Form.Control.Feedback>
                       </Form.Group>
                     </div>
                   </Modal.Body>
@@ -2314,7 +2330,8 @@ export default function LongStayBookingDetailView() {
                     <Button
                       variant="danger"
                       onClick={cancelBooking}
-                      disabled={cancellingBooking}
+                      // Cancel reason mandatory (2026-12-03) — was: disabled={cancellingBooking}
+                      disabled={cancellingBooking || !cancellationReason.trim()}
                     >
                       {cancellingBooking ? (
                         <>

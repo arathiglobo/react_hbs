@@ -303,7 +303,8 @@ export default function GovEmployeeSearch() {
   const [agentBalanceLoading, setAgentBalanceLoading] = useState(false);
 
   // ── Display currency (rates are AED; this lets the operator view them in
-  // another currency). Defaults to the agent's configured currency; the
+  // another currency). Admin/staff logins open on AED; agent logins default to
+  // the agent's configured currency. The
   // chosen {code, factor} rides the navigate state to the room list / booking
   // page / create payload. Rates stay AED. ──────────────────────────────────
   const [currencyOptions, setCurrencyOptions] = useState([]);
@@ -358,6 +359,11 @@ export default function GovEmployeeSearch() {
 
   const currencyAgentId = isAgentRole ? selfAgentId : agent;
   useEffect(() => {
+    // Default currency AED (2026-12-03): admin/staff logins keep AED instead of
+    // switching to the picked agent's currency (e.g. USD); they can still
+    // change it in the Currency dropdown. Agent logins (dropdown hidden) keep
+    // their configured currency. Remove this line to restore the old default.
+    if (!isAgentRole) return;
     if (currencyTouchedRef.current) return;
     if (!currencyAgentId || currencyOptions.length === 0) return;
     let cancelled = false;
@@ -371,7 +377,7 @@ export default function GovEmployeeSearch() {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [currencyAgentId, currencyOptions]);
+  }, [currencyAgentId, currencyOptions, isAgentRole]);
 
   const aedBaseRate = useMemo(() => {
     const aed = currencyOptions.find((o) => o.code === "AED");

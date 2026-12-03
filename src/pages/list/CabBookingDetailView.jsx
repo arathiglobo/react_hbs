@@ -604,11 +604,20 @@ export default function CabBookingDetailView() {
 
   const handleCancelBooking = async () => {
     if (!booking) return;
+    // Cancel reason mandatory (2026-12-03): same as the Hotel page. The button
+    // is already disabled without a reason; this guards any other way to submit.
+    const reason = (cancellationReason || "").trim();
+    if (!reason) {
+      toast.error("Please enter a cancellation reason.");
+      return;
+    }
     try {
       setCancelling(true);
-      const params = cancellationReason.trim()
-        ? { reason: cancellationReason.trim() }
-        : undefined;
+      // Cancel reason mandatory (2026-12-03) — was optional:
+      // const params = cancellationReason.trim()
+      //   ? { reason: cancellationReason.trim() }
+      //   : undefined;
+      const params = { reason };
       // bookingLocation travels in the request body; the backend stamps the
       // IP server-side. Feeds the History modal's "Booking Cancelled" row.
       const response = await axiosInstance.delete(
@@ -2326,19 +2335,26 @@ export default function CabBookingDetailView() {
               </div>
             )}
 
+            {/* Cancel reason mandatory (2026-12-03) — was:
+                <span className="text-muted">(optional)</span> */}
             <Form.Group controlId="cabCancellationReason" className="text-start">
               <Form.Label className="fw-semibold">
                 Cancellation Reason{" "}
-                <span className="text-muted">(optional)</span>
+                <span className="text-danger">*</span>
               </Form.Label>
               <Form.Control
                 as="textarea"
                 rows={3}
-                placeholder="Add a reason for cancellation (optional)"
+                placeholder="Add a reason for cancellation"
                 value={cancellationReason}
                 onChange={(e) => setCancellationReason(e.target.value)}
                 disabled={cancelling}
+                isInvalid={!cancellationReason.trim()}
+                required
               />
+              <Form.Control.Feedback type="invalid">
+                Cancellation reason is required.
+              </Form.Control.Feedback>
             </Form.Group>
           </div>
         </Modal.Body>
@@ -2363,6 +2379,8 @@ export default function CabBookingDetailView() {
             onClick={handleCancelBooking}
             disabled={
               cancelling ||
+              // Cancel reason mandatory (2026-12-03): no reason → blocked.
+              !cancellationReason.trim() ||
               // Preview arrived and said "not allowed" — hard-block.
               (cancelPreview && !cancelPreview.allowed) ||
               // Penalty case requires explicit acknowledgement.

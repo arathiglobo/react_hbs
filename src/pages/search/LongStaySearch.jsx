@@ -830,7 +830,8 @@ export default function LongStaySearch() {
 
   // ── Display currency (search rates are quoted in AED; this lets the
   // operator view them in another currency). Mirrors HotelSearch: options
-  // from /api/currency, defaults to the agent's configured currency, the
+  // from /api/currency, admins default to AED and agent logins to their
+  // configured currency, the
   // chosen {code, factor} rides the sessionStorage handoff. Rates stay AED. ──
   const [currencyOptions, setCurrencyOptions] = useState([]);
   const [selectedCurrency, setSelectedCurrency] = useState(null);
@@ -884,6 +885,11 @@ export default function LongStaySearch() {
 
   const currencyAgentId = isAgentRole ? selfAgentId : agent;
   useEffect(() => {
+    // Default currency AED (2026-12-03): admin/staff logins keep AED instead of
+    // switching to the picked agent's currency (e.g. USD); they can still
+    // change it in the Currency dropdown. Agent logins (dropdown hidden) keep
+    // their configured currency. Remove this line to restore the old default.
+    if (!isAgentRole) return;
     if (currencyTouchedRef.current) return;
     if (!currencyAgentId || currencyOptions.length === 0) return;
     let cancelled = false;
@@ -897,7 +903,7 @@ export default function LongStaySearch() {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [currencyAgentId, currencyOptions]);
+  }, [currencyAgentId, currencyOptions, isAgentRole]);
 
   const aedBaseRate = useMemo(() => {
     const aed = currencyOptions.find((o) => o.code === "AED");
