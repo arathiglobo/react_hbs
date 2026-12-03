@@ -106,6 +106,15 @@ server {
         proxy_pass http://127.0.0.1:8081;
         proxy_http_version 1.1;
 
+        # Largest request body nginx passes on. Without this line nginx keeps
+        # its 1 MB default and answers any bigger upload itself with an HTML
+        # "413 Request Entity Too Large" page, before Spring Boot sees it (a
+        # trade licence over 1 MB on the agent sign-up form failed this way
+        # on LIVE). Keep it equal to spring.servlet.multipart.max-request-size in
+        # application.properties: Spring then checks every file itself
+        # (max-file-size) and answers with a readable JSON 413.
+        client_max_body_size 150m;
+
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

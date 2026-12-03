@@ -12,6 +12,8 @@ import axiosInstance from "../components/AxiosInstance";
 import { toast } from "react-hot-toast";
 import { downloadLoginPanelPdf } from "../utils/loginPanelPdf";
 import { setAuthSession, setUserId } from "../utils/authSession";
+import { LOGIN_REGISTRATIONS } from "../config/loginRegistrations";
+import useLoginRegistrations from "../hooks/useLoginRegistrations";
 
 // Hotel-brand logos shown in the right-hand rail. These are the normalised
 // copies in public/images/marqueeImages/mono/ — same artwork as the originals
@@ -774,6 +776,10 @@ const Login = () => {
   const [forgetUsername, setForgetUsername] = useState("");
   const [showRoleModal, setShowRoleModal] = useState(false);
   const [selectedRole, setSelectedRole] = useState("Agent");
+  // Account types super admin has left open in Assign Menu → Login Page. With
+  // none open, the Create Account button is not shown at all.
+  const { openTypes, loading: registrationsLoading } = useLoginRegistrations();
+  const registrationOptions = LOGIN_REGISTRATIONS.filter((r) => openTypes.has(r.type));
   // ── Agent login OTP (second factor) ──
   // When /auth/login returns { otpRequired: true } for an agent, we open a
   // popup to collect the emailed 6-digit code and finish login via
@@ -1503,20 +1509,26 @@ const Login = () => {
                   </button>
                 </form>
 
-                <div className="lg-divider">
-                  <span>New to Desert Beds?</span>
-                </div>
+                {/* Invisible (but taking its space) until the open account
+                    types are known, so a switched-off button never flashes. */}
+                {registrationOptions.length > 0 && (
+                  <div className={registrationsLoading ? "invisible" : undefined}>
+                    <div className="lg-divider">
+                      <span>New to Desert Beds?</span>
+                    </div>
 
-                <button
-                  type="button"
-                  className="lg-ghost"
-                  onClick={() => {
-                    setSelectedRole("Agent");
-                    setShowRoleModal(true);
-                  }}
-                >
-                  <i className="fas fa-user-plus"></i> Create Account
-                </button>
+                    <button
+                      type="button"
+                      className="lg-ghost"
+                      onClick={() => {
+                        setSelectedRole(registrationOptions[0].label);
+                        setShowRoleModal(true);
+                      }}
+                    >
+                      <i className="fas fa-user-plus"></i> Create Account
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1943,7 +1955,7 @@ const Login = () => {
               <i className="fas fa-user-circle me-2"></i>Create Account As
             </h5>
             <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 28 }}>
-              {["Agent", "Hotel", "Supplier", "DMC"].map((role) => (
+              {registrationOptions.map(({ label: role, icon }) => (
                 <label
                   key={role}
                   style={{
@@ -1965,18 +1977,8 @@ const Login = () => {
                     onChange={() => setSelectedRole(role)}
                     style={{ accentColor: "#c0392b", width: 18, height: 18 }}
                   />
-                  <i
-                    className={`fas ${
-                      role === "Agent"
-                        ? "fa-briefcase"
-                        : role === "Hotel"
-                          ? "fa-hotel"
-                          : role === "Supplier"
-                            ? "fa-truck"
-                            : "fa-map-marked-alt"
-                    } me-1`}
-                  ></i>
-                  {role === "DMC" ? "DMC" : role}
+                  <i className={`fas ${icon} me-1`}></i>
+                  {role}
                 </label>
               ))}
             </div>
@@ -1997,12 +1999,8 @@ const Login = () => {
                   setShowRoleModal(false);
                   // Supplier / DMC share one form (PartnerRegisterFromOut)
                   // parameterised by route; Agent / Hotel unchanged.
-                  const registerPath = {
-                    Hotel: "/hotel-register",
-                    Supplier: "/supplier-register",
-                    DMC: "/dmc-register",
-                  };
-                  navigate(registerPath[selectedRole] || "/register");
+                  const option = registrationOptions.find((r) => r.label === selectedRole);
+                  if (option) navigate(option.path);
                 }}
                 style={{
                   padding: "8px 22px", borderRadius: 7, border: "none",

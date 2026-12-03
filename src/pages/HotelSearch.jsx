@@ -1572,6 +1572,11 @@ export default function HotelSearch({
   useEffect(() => {
     countryList();
     if (!isSupplier) agentList();
+    // Destination / City: load the popular-cities list as soon as the page
+    // opens (it used to wait for the first menu open), so its options are
+    // ready like the Agent and Nationality lists. Normal /new-booking/hotel
+    // route only — the 24-hour and religious routes still load on menu open.
+    if (!force24Hour && !religiousMode) loadPopularDestinations();
   }, []);
 
   // Maps /api/currency rows to react-select options. Only active rows with a
