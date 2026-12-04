@@ -21,13 +21,16 @@ import toast from "react-hot-toast";
 import RoomCountSummary from "../../components/RoomCountSummary";
 import AllBookingsExportModal from "./AllBookingsExportModal";
 import { downloadXlsx } from "../../utils/xlsxFile";
+import useHiddenMenuCodes, { resolveMenuRole } from "../../hooks/useHiddenMenuCodes";
 import "../../styles/HotelBookingListModern.css";
 import "../../styles/AllBookingsList.css";
 
 // Unified "All Bookings" list — reads GET /api/unified-bookings/list, a
 // new, standalone, read-only endpoint that combines Hotel, 24 Hour,
-// Last Minute, Long Stay, Day Stay, Government Employee, Student,
-// Senior Citizen and Offline bookings into one list. This page is intentionally
+// Last Minute, Religious, Long Stay, Day Stay, Government Employee, Student,
+// Senior Citizen, Package Booking, Build Your Own Package and Offline
+// bookings into one list (Religious / Package Booking / Build Your Own
+// Package added 2026-12-04 — All Bookings complete list). This page is intentionally
 // built to look and behave exactly like HotelBookingList.jsx (same
 // shell, header, filters card, table, pagination, status colouring,
 // styling) — the ONLY functional addition is the Booking Type dropdown
@@ -90,18 +93,36 @@ const COLUMN_WIDTHS = {
   action: "50px",
 };
 
+// menuCode: the type's own entry under Booking List in the sidebar
+// (Sidebar.jsx "bl_*" codes). When super_admin unticks that entry for a role
+// in Masters → Assign Menu, the type is left out of this page too — its rows
+// and its option here (hidden booking types in All Bookings, 2026-12-04).
+// Keep in sync with MENU_CODE_BY_TYPE in UnifiedBookingListServiceImpl.
 const BOOKING_TYPE_OPTIONS = [
   { value: "all", label: "All" },
-  { value: "Hotel", label: "Hotel" },
-  { value: "24 Hours", label: "24 Hours" },
-  { value: "Last Minute", label: "Last Minute" },
-  { value: "Long Stay", label: "Long Stay" },
-  { value: "Day Stay", label: "Day Stay" },
-  { value: "Government Employee", label: "Government Employee" },
-  { value: "Student", label: "Student" },
-  { value: "Senior Citizen", label: "Senior Citizen" },
-  { value: "Offline", label: "Offline" },
+  { value: "Hotel", label: "Hotel", menuCode: "bl_hotel" },
+  { value: "24 Hours", label: "24 Hours", menuCode: "bl_24hr" },
+  { value: "Last Minute", label: "Last Minute", menuCode: "bl_last_minute" },
+  { value: "Long Stay", label: "Long Stay", menuCode: "bl_long_stay" },
+  { value: "Day Stay", label: "Day Stay", menuCode: "bl_day_stay" },
+  { value: "Government Employee", label: "Government Employee", menuCode: "bl_gov" },
+  { value: "Student", label: "Student", menuCode: "bl_student" },
+  { value: "Senior Citizen", label: "Senior Citizen", menuCode: "bl_senior_citizen" },
+  // All Bookings complete list (2026-12-04): the three booking types the
+  // list used to leave out. Values match bookingType from the API.
+  { value: "Religious", label: "Religious", menuCode: "bl_religious" },
+  { value: "Package Booking", label: "Package Booking", menuCode: "bl_package" },
+  { value: "Build Your Own Package", label: "Build Your Own Package", menuCode: "bl_byop" },
+  { value: "Offline", label: "Offline", menuCode: "bl_offline" },
 ];
+
+// Booking types whose sidebar entry is in the hidden-menu set.
+const hiddenBookingTypesFor = (hiddenMenuCodes) =>
+  new Set(
+    BOOKING_TYPE_OPTIONS
+      .filter((opt) => opt.menuCode && hiddenMenuCodes.has(opt.menuCode))
+      .map((opt) => opt.value),
+  );
 
 // Same badge palette idea as the reference page's "24H" badge — one
 // subtle color per type so a mixed "All" view stays scannable.
@@ -114,6 +135,11 @@ const TYPE_BADGE_CLASS = {
   "Government Employee": "bg-secondary-subtle text-secondary border border-secondary-subtle",
   "Student": "bg-dark-subtle text-dark border border-dark-subtle",
   "Senior Citizen": "bg-secondary-subtle text-secondary border border-secondary-subtle",
+  // All Bookings complete list (2026-12-04) — dark text on a tint, so none
+  // reads the same as the badges above.
+  "Religious": "bg-success-subtle text-dark border border-success-subtle",
+  "Package Booking": "bg-warning-subtle text-dark border border-warning-subtle",
+  "Build Your Own Package": "bg-primary-subtle text-dark border border-primary-subtle",
   "Offline": "bg-light text-dark border border-dark-subtle",
 };
 
@@ -205,6 +231,12 @@ const getPaymentStatusLabel = (booking) => {
     // payment-pending either way, so both states resolve the same here.
     return "Payment Pending";
   }
+  // Long Stay / Build Your Own Package report On Request as their status
+  // itself (not Confirmed + an On Request room) — the money is not collected
+  // yet, the same as the Long Stay list says (2026-12-04).
+  if (effective === "onrequest" || effective === "on_request") {
+    return "Payment Pending";
+  }
 
   return "-";
 };
@@ -231,7 +263,13 @@ const toIsoDay = (dateString) => {
 
 // Booking Type / Check-in Date / search, as applied to one row. Used by the
 // table and by the Excel download, so both keep the same rows.
-const matchesPageFilters = (booking, { bookingType, checkIn, query }) => {
+// hiddenTypes: the server already leaves these out when it gets ?role=;
+// re-checked here so they stay hidden even against a server without that
+// filter.
+const matchesPageFilters = (booking, { bookingType, checkIn, query, hiddenTypes }) => {
+  if (hiddenTypes && hiddenTypes.has(booking.bookingType)) {
+    return false;
+  }
   if (bookingType !== "all" && booking.bookingType !== bookingType) {
     return false;
   }
@@ -329,6 +367,17 @@ const years = Array.from({ length: currentYear - 2014 }, (_, i) => 2020 + i);
 const AllBookingsList = () => {
   const navigate = useNavigate();
   const [role] = useState(() => sessionStorage.getItem("currentActiveRole")?.toLowerCase() || null);
+  // Hidden booking types in All Bookings (2026-12-04): the role whose
+  // Assign Menu settings apply — the same one the Sidebar reads — sent to the
+  // server as ?role= so it leaves the unticked types out before paging, and
+  // the codes it hid, which drop those types from the Booking Type filter.
+  const [menuRole] = useState(() => resolveMenuRole());
+  const hiddenMenuCodes = useHiddenMenuCodes(menuRole);
+  const hiddenTypes = useMemo(() => hiddenBookingTypesFor(hiddenMenuCodes), [hiddenMenuCodes]);
+  const bookingTypeOptions = useMemo(
+    () => BOOKING_TYPE_OPTIONS.filter((opt) => !hiddenTypes.has(opt.value)),
+    [hiddenTypes],
+  );
 
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -379,6 +428,7 @@ const AllBookingsList = () => {
     };
     if (selectedMonth) params.month = Number(selectedMonth);
     if (selectedYear) params.year = Number(selectedYear);
+    if (menuRole) params.role = menuRole;
 
     axiosInstance
       .get("/api/unified-bookings/list", { params })
@@ -403,11 +453,20 @@ const AllBookingsList = () => {
       })
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isClientFiltering, currentPage, currentPerPage, selectedMonth, selectedYear]);
+  }, [isClientFiltering, currentPage, currentPerPage, selectedMonth, selectedYear, menuRole]);
 
   useEffect(() => {
     fetchBookings();
   }, [fetchBookings]);
+
+  // A type picked in the filter before the hidden list arrived, and then
+  // hidden, would leave an empty table behind an option no longer shown.
+  useEffect(() => {
+    if (bookingTypeFilter !== "all" && hiddenTypes.has(bookingTypeFilter)) {
+      setBookingTypeFilter("all");
+      resetPage();
+    }
+  }, [hiddenTypes, bookingTypeFilter, resetPage]);
 
   // Filter bookings based on Booking Type, Check-in Date and search —
   // identical shape to HotelBookingList's filteredBookings memo.
@@ -416,8 +475,9 @@ const AllBookingsList = () => {
       bookingType: bookingTypeFilter,
       checkIn: (checkInDateFilter || "").trim(),
       query: search.trim().toLowerCase(),
+      hiddenTypes,
     }),
-    [search, checkInDateFilter, bookingTypeFilter],
+    [search, checkInDateFilter, bookingTypeFilter, hiddenTypes],
   );
 
   const filteredBookings = useMemo(
@@ -480,7 +540,7 @@ const AllBookingsList = () => {
     const rows = [];
     for (let page = 0; ; page += 1) {
       const { data } = await axiosInstance.get("/api/unified-bookings/list", {
-        params: { fromDate, toDate, page, size: SEARCH_ALL_PAGE_SIZE },
+        params: { fromDate, toDate, page, size: SEARCH_ALL_PAGE_SIZE, ...(menuRole ? { role: menuRole } : {}) },
         timeout: EXPORT_TIMEOUT_MS,
       });
       if (!data?.success || !data.bookings) {
@@ -621,7 +681,7 @@ const AllBookingsList = () => {
                           aria-label="Booking type filter"
                           style={{ fontSize: "0.85rem", height: "46px" }}
                         >
-                          {BOOKING_TYPE_OPTIONS.map((opt) => (
+                          {bookingTypeOptions.map((opt) => (
                             <option key={opt.value} value={opt.value}>{opt.label}</option>
                           ))}
                         </Form.Select>
@@ -752,10 +812,10 @@ const AllBookingsList = () => {
                           {/* Booker — the operator who created the
                               booking (agent-staff picked in the search
                               form, or created_by as fallback). Populated
-                              by UnifiedBookingListServiceImpl in the
-                              Hotel section; other booking-type rows show
-                              "-" because they don't currently capture an
-                              agent-staff attribution. Sits after Hotel
+                              by UnifiedBookingListServiceImpl from each
+                              type's created_by (2026-12-04); Senior
+                              Citizen and Build Your Own Package record
+                              none and show "-". Sits after Hotel
                               per spec, distinct from Agent Name (agency)
                               and Pax Name (guest). */}
                           <th style={thStyle(undefined, COLUMN_WIDTHS.bookedBy)}>Booker</th>
@@ -889,10 +949,9 @@ const AllBookingsList = () => {
                                   </div>
                                 </td>
                                 {/* Booker cell — mirrors the new "Booker"
-                                    header above. b.bookerName is null on
-                                    non-Hotel rows and legacy hotel rows
-                                    without agent_staff_name / created_by,
-                                    so we render "-" for those. */}
+                                    header above. b.bookerName is null when
+                                    the booking recorded no creator, so we
+                                    render "-" for those. */}
                                 <td data-label="Booker" style={{ ...baseCellStyle, width: COLUMN_WIDTHS.bookedBy }} title={b.bookerName || ""}>
                                   {b.bookerName ? (
                                     <span className="fw-medium text-dark">{b.bookerName}</span>

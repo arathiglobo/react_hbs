@@ -1521,8 +1521,22 @@ export default function DayStayBookingDetailView() {
                         <InfoRow
                           label="Deadline Date"
                           value={
+                            // Day Stay non-refundable deadline like Hotel
+                            // (2026-12-04): a non-refundable booking shows
+                            // its deadline date in red with no badge, as the
+                            // Hotel detail view does, instead of the text
+                            // "Non Refundable — no free cancellation".
+                            // Old: !followsDeadline ? ("Non Refundable — no free cancellation") : ...
                             !followsDeadline ? (
-                              "Non Refundable — no free cancellation"
+                              selected.deadlineDate ? (
+                                <span
+                                  style={{ color: "#dc2626", fontWeight: 600 }}
+                                >
+                                  {`${String(selected.deadlineDate).slice(0, 10)} ${DEADLINE_TIME_EOD}`}
+                                </span>
+                              ) : (
+                                "-"
+                              )
                             ) : selected.deadlineDate ? (
                               <span
                                 style={{ color: "#dc2626", fontWeight: 600 }}

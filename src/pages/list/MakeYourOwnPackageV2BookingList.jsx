@@ -782,8 +782,11 @@ const MakeYourOwnPackageV2BookingList = () => {
                                     whiteSpace: "nowrap",
                                   }}
                                 >
+                                  {/* Package v2 list AED (2026-12-04): label was a
+                                      hard-coded "₹ "; the booking page saves every
+                                      price in AED, so only the label changes. */}
                                   <span className="fw-semibold text-dark">
-                                    ₹ {Number(b.totalPrice || 0).toLocaleString()}
+                                    AED {Number(b.totalPrice || 0).toLocaleString()}
                                   </span>
                                 </td>
                                 <td

@@ -94,6 +94,12 @@ const BTN_ACCENT = { ...BUTTON_STYLE, backgroundColor: "#7c3aed" }; // Booking R
 const BTN_NEUTRAL = { ...BUTTON_STYLE, backgroundColor: "#64748b" }; // View / Back / Notes
 const BTN_HISTORY = { ...BUTTON_STYLE, backgroundColor: "#334155" }; // Booking History
 
+// Package v2 detail AED (2026-12-04): prices on this page were labelled with a
+// hard-coded rupee sign ("₹ "), but the booking page (MakePkgBookingPageV2)
+// quotes and saves every price in AED. Only the label changes; no amount is
+// converted. Set back to "₹" to restore the old label.
+const PRICE_CURRENCY = "AED";
+
 const SECTION_HEADER = {
   backgroundColor: "#f0f0f0",
   padding: "7px 12px",
@@ -1010,13 +1016,13 @@ export default function MakeYourOwnPackageV2BookingDetailView() {
                         />
                         <InfoRow
                           label="Selling Price"
-                          value={`₹ ${Number(
+                          value={`${PRICE_CURRENCY} ${Number(
                             details.sellingPrice || 0,
                           ).toLocaleString()}`}
                         />
                         <InfoRow
                           label="Total Price"
-                          value={`₹ ${Number(
+                          value={`${PRICE_CURRENCY} ${Number(
                             details.totalPrice || 0,
                           ).toLocaleString()}`}
                         />
@@ -1058,7 +1064,7 @@ export default function MakeYourOwnPackageV2BookingDetailView() {
                                 {h.noOfAdults || 0}A / {h.noOfChildren || 0}C
                               </td>
                               <td>
-                                ₹ {Number(h.totalRate || 0).toLocaleString()}
+                                {PRICE_CURRENCY} {Number(h.totalRate || 0).toLocaleString()}
                               </td>
                             </tr>
                           ))}
@@ -1107,7 +1113,7 @@ export default function MakeYourOwnPackageV2BookingDetailView() {
                                 {c.noOfAdult || 0}A / {c.noOfChild || 0}C
                               </td>
                               <td>
-                                ₹ {Number(c.totalRate || 0).toLocaleString()}
+                                {PRICE_CURRENCY} {Number(c.totalRate || 0).toLocaleString()}
                               </td>
                             </tr>
                           ))}
@@ -1146,7 +1152,7 @@ export default function MakeYourOwnPackageV2BookingDetailView() {
                                 {a.noOfAdult || 0}A / {a.noOfChild || 0}C
                               </td>
                               <td>
-                                ₹ {Number(a.totalRate || 0).toLocaleString()}
+                                {PRICE_CURRENCY} {Number(a.totalRate || 0).toLocaleString()}
                               </td>
                             </tr>
                           ))}

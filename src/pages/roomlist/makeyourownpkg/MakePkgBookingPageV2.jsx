@@ -4956,10 +4956,16 @@ const MakePkgBookingPageV2 = () => {
         backdrop="static"
         keyboard={false}
       >
+        {/* Policy modal orange (2026-12-04): header was violet
+            (linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)); now the
+            top menu bar's brand orange ($brand-red #F75E00 in
+            styles/custom.scss) with a white close "X" so it reads on orange. */}
         <Modal.Header
           closeButton
+          closeVariant="white"
           style={{
-            background: "linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)",
+            // background: "linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)", // Policy modal orange (2026-12-04)
+            background: "#F75E00",
             color: "white",
             border: "none",
           }}
@@ -5161,7 +5167,9 @@ const MakePkgBookingPageV2 = () => {
                 </Card>
 
                 {/* Acceptance gates */}
-                <Card className="mb-1 shadow-sm rounded-3" style={{ borderLeft: "4px solid #6366f1" }}>
+                {/* Policy modal orange (2026-12-04): left border was violet
+                    "4px solid #6366f1"; now the top menu orange #F75E00. */}
+                <Card className="mb-1 shadow-sm rounded-3" style={{ borderLeft: "4px solid #F75E00" }}>
                   <Card.Body>
                     <Form.Check
                       type="checkbox"

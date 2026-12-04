@@ -1242,8 +1242,17 @@ const GovEmployeeBookingPage = () => {
                             <Form.Label className="fw-semibold">
                               Government Employee Code *
                             </Form.Label>
+                            {/* Gov employee code free text (2026-12-04): the
+                                field stays the Government Employee Code and
+                                is required, but any code is taken as typed
+                                (the server no longer checks it against the
+                                registry). 60 characters is what the booking's
+                                gov_employee_code column holds. The hint is
+                                the code only again (user, 2026-12-04); the
+                                interim hint was "e.g. GOV-1001 or employee name". */}
                             <Form.Control
                               placeholder="e.g. GOV-1001"
+                              maxLength={60}
                               isInvalid={!!validationErrors.govEmployeeCode}
                               value={govEmployeeCode}
                               onChange={(e) => {

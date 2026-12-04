@@ -637,7 +637,17 @@ export default function DayStayBookingPage() {
         "Day Stay Room";
       const mealPlanLabel =
         rateRow.mealPlan || rateRow.roomTypeName || "Room Only";
-      const nonRefundable = rateRow.refundable === false;
+      // Day Stay non-refundable save (2026-12-04): the rate row from
+      // /api/day-stay-contract/rooms-search carries only `nonRefundable`
+      // (RateOptionResponse has no `refundable`), so the old test was never
+      // true and every room was saved as Flexible — the booking then showed
+      // "Refundable until this date" and the cancel refunded it. Same rule as
+      // isNonRefundableRate above; `refundable === false` stays as the
+      // fallback for the room list's client-side transform.
+      // Old line: const nonRefundable = rateRow.refundable === false;
+      const nonRefundable =
+        rateRow.nonRefundable === true ||
+        (rateRow.nonRefundable === undefined && rateRow.refundable === false);
       const perRoomRate = Number(
         p.dayStayRate ??
           p.perRoomRate ??

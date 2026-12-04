@@ -486,7 +486,12 @@ export default function GovEmployeeBookingDetailView() {
   // BOOKING REMARK and NOTES used to be hidden from agents there. Set this to
   // false to hide them from agents again. Saving a confirmation number is still
   // refused for agents by the backend (operations team only).
-  const AGENTS_SEE_FULL_CANCELLED_FOOTER = true;
+  // Agent cancelled footer = Hotel agent login (2026-12-04): the user's Hotel
+  // screenshot for an AGENT login shows only INVOICE, ADD AGENT REFERENCE,
+  // RESEND MAIL TO AGENT and HISTORY after cancel, so agents no longer see
+  // CONFIRMATION NO. / BOOKING REMARK / NOTES here either. Admin and staff
+  // logins keep all seven. Was: const AGENTS_SEE_FULL_CANCELLED_FOOTER = true;
+  const AGENTS_SEE_FULL_CANCELLED_FOOTER = false;
   const showStaffButtonsWhenCancelled = !isAgentRole || AGENTS_SEE_FULL_CANCELLED_FOOTER;
 
   // Cancel button gate: cancellation isn't allowed once the stay has

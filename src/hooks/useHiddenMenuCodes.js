@@ -3,6 +3,23 @@ import axiosInstance from "../components/AxiosInstance";
 import { getUserRole, getCurrentActiveRole } from "../utils/authSession";
 
 /**
+ * Role slug whose hidden-menu list applies: the given role, else the active
+ * role, else the first stored role — the same order the Sidebar uses off the
+ * dashboard pages. Lower-case, "" when nothing is stored.
+ *
+ * Exported so a page that asks the server to apply the list (All Bookings
+ * sends it as ?role=) names the same role as this hook.
+ */
+export function resolveMenuRole(role) {
+  return (
+    role ??
+    (getCurrentActiveRole() || getUserRole().split(",")[0] || "")
+  )
+    .trim()
+    .toLowerCase();
+}
+
+/**
  * Menu codes super_admin has HIDDEN for a role in Masters → Assign Menu,
  * from GET /api/sidebar/hidden-menus?role={role}.
  *
@@ -19,12 +36,7 @@ import { getUserRole, getCurrentActiveRole } from "../utils/authSession";
  * ("sidebarHiddenMenusChanged"), so changes show without a reload.
  */
 export default function useHiddenMenuCodes(role) {
-  const resolvedRole = (
-    role ??
-    (getCurrentActiveRole() || getUserRole().split(",")[0] || "")
-  )
-    .trim()
-    .toLowerCase();
+  const resolvedRole = resolveMenuRole(role);
 
   const [hiddenCodes, setHiddenCodes] = useState(() => new Set());
 
