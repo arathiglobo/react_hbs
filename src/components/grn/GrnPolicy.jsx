@@ -384,8 +384,19 @@ export const grnIsBundledSelection = (rates) => {
  * the NEW terms before the booking page opens. `items` is one entry per
  * distinct rate: { roomLabel, priceChanged, policyChanged, oldPrice,
  * newPrice, oldPolicy, newPolicy }.
+ * Also used for RateHawk's prebook price change, with its own `title`,
+ * `intro` (text or JSX) and `acceptLabel`; without them the GRN wording shows.
  */
-export const GrnChangeNoticeModal = ({ show, items, onAccept, onCancel, formatPrice }) => {
+export const GrnChangeNoticeModal = ({
+  show,
+  items,
+  onAccept,
+  onCancel,
+  formatPrice,
+  title,
+  intro,
+  acceptLabel,
+}) => {
   const fmt = (v) =>
     typeof formatPrice === "function"
       ? formatPrice(v)
@@ -399,13 +410,17 @@ export const GrnChangeNoticeModal = ({ show, items, onAccept, onCancel, formatPr
   return (
     <Modal show={show} onHide={onCancel} centered backdrop="static" size="lg" scrollable>
       <Modal.Header closeButton>
-        <Modal.Title>Rate updated by supplier</Modal.Title>
+        <Modal.Title>{title || "Rate updated by supplier"}</Modal.Title>
       </Modal.Header>
       <Modal.Body style={{ maxHeight: "70vh", overflowY: "auto" }}>
         <div className="alert alert-warning py-2 small mb-3" role="alert">
-          {withoutSupplierName("GRN re-verified this rate and reports a change since your search.")}{" "}
-          Please review the updated terms below. The booking will use the <strong>new</strong>{" "}
-          price and policy.
+          {intro || (
+            <>
+              {withoutSupplierName("GRN re-verified this rate and reports a change since your search.")}{" "}
+              Please review the updated terms below. The booking will use the <strong>new</strong>{" "}
+              price and policy.
+            </>
+          )}
         </div>
         {list.map((it, idx) => (
           <div key={idx} className="border rounded p-3 mb-3">
@@ -454,7 +469,7 @@ export const GrnChangeNoticeModal = ({ show, items, onAccept, onCancel, formatPr
           Go back to rates
         </Button>
         <Button variant="primary" onClick={onAccept}>
-          Accept new terms &amp; continue
+          {acceptLabel || "Accept new terms & continue"}
         </Button>
       </Modal.Footer>
     </Modal>

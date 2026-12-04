@@ -15,6 +15,8 @@ import Sidebar from "../components/Sidebar";
 import Topbar from "../components/TopBar";
 import axiosInstance from "../components/AxiosInstance";
 import { toast } from "react-hot-toast";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import { csvCell } from "../utils/csvSafe";
 import {
   FaPrint,
@@ -72,9 +74,12 @@ const TABLE_CHROME_PX = 88; // column header row + pagination bar
 const MIN_ROWS_PER_PAGE = 3;
 const MAX_ROWS_PER_PAGE = 10; // the list shows at most 10 invoices per page
 
-// The Excel export pulls every invoice, not just the rows on screen, in
-// pages of this size.
+// The Excel export and the Print PDF pull every invoice, not just the rows on
+// screen, in pages of this size.
 const EXPORT_PAGE_SIZE = 500;
+
+// Brand orange (#F75E00, the page title colour) as RGB, for the PDF header row.
+const PRINT_BRAND_RGB = [247, 94, 0];
 
 // Proportional column widths — they add up to 100% so the grid always spans
 // exactly the available width, whatever the window size.
@@ -110,11 +115,23 @@ export default function Invoice() {
   const [totalPages, setTotalPages] = useState(0);
   const [hasAppliedFilters, setHasAppliedFilters] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [pdfTitle, setPdfTitle] = useState("Invoice PDF");
 
   // The source and criteria the list was last loaded with, so the Excel export
-  // fetches the same invoices the page shows (criteria edited afterwards
-  // without pressing Search are not applied).
+  // and the Print PDF fetch the same invoices the page shows (criteria edited
+  // afterwards without pressing Search are not applied).
   const lastQueryRef = useRef({ filtered: false });
+
+  // The Print PDF is a local blob: its URL is released when the viewer
+  // closes, or when the page unmounts with the viewer still open.
+  const printBlobUrlRef = useRef("");
+  useEffect(
+    () => () => {
+      if (printBlobUrlRef.current) URL.revokeObjectURL(printBlobUrlRef.current);
+    },
+    [],
+  );
 
   // The page size is derived from the viewport rather than fixed, so the grid
   // always shows as many rows as fit and never needs a scrollbar. 0 means
@@ -506,10 +523,6 @@ export default function Invoice() {
         )}`
       : formatBookingAmount(invoice);
 
-  const handlePrint = () => {
-    window.print();
-  };
-
   // Every invoice for the source and criteria the list was last loaded with —
   // all pages, not only the rows on screen. Same endpoints as the grid.
   const fetchAllInvoicesForExport = async () => {
@@ -668,6 +681,151 @@ export default function Invoice() {
     );
   };
 
+  // Print: the whole TAX INVOICE LIST (every page, current criteria — the
+  // same invoices as the Excel export) as a PDF, shown in the PDF viewer with
+  // the print dialog opened on it. window.print() only reached the rows on
+  // screen.
+  const handlePrint = async () => {
+    if (isPrinting) return;
+    if (!totalElements) {
+      toast.error("No invoices to print");
+      return;
+    }
+
+    setIsPrinting(true);
+    let rows;
+    try {
+      rows = await fetchAllInvoicesForExport();
+    } catch (err) {
+      console.error("Error printing invoices:", err);
+      toast.error(
+        err.response?.data?.message || "Could not print the invoice list",
+      );
+      return;
+    } finally {
+      setIsPrinting(false);
+    }
+
+    if (!rows.length) {
+      toast.error("No invoices to print");
+      return;
+    }
+
+    // The criteria the rows were fetched with, for the line under the title.
+    const query = lastQueryRef.current;
+    const criteria = [];
+    if (query.filtered) {
+      if (query.fromDate) criteria.push(`From: ${formatDate(query.fromDate)}`);
+      if (query.toDate) criteria.push(`To: ${formatDate(query.toDate)}`);
+      if (query.agent) {
+        const match = agents.find(
+          (agentItem) => String(agentItem.id) === String(query.agent),
+        );
+        criteria.push(`Agent: ${match?.companyName || query.agent}`);
+      }
+    }
+
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    doc.setProperties({ title: "Tax Invoice List" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const MARGIN = 10;
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.setTextColor(...PRINT_BRAND_RGB);
+    doc.text("TAX INVOICE LIST", MARGIN, 14);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(73, 80, 87);
+    doc.text(
+      criteria.length ? criteria.join("     ") : "All invoices",
+      MARGIN,
+      20,
+    );
+    doc.text(
+      `${rows.length} ${rows.length === 1 ? "invoice" : "invoices"}  |  Printed ${formatDateTime(
+        new Date().toISOString(),
+      )}`,
+      pageWidth - MARGIN,
+      20,
+      { align: "right" },
+    );
+
+    // Same columns as the grid (without the on-screen buttons) plus the
+    // confirmation code the Excel file carries; amounts read as on screen.
+    autoTable(doc, {
+      head: [
+        [
+          "S.N",
+          "Customer",
+          "Agent",
+          "Booking Code",
+          "Booking Date",
+          "Hotel Name",
+          "Check-In",
+          "Check-Out",
+          "Total Amount",
+          "Confirmation Code",
+        ],
+      ],
+      body: rows.map((invoice, index) => [
+        index + 1,
+        invoice.customerName || "-",
+        invoice.agentName || "-",
+        invoice.bookingCode || "-",
+        formatDateTime(invoice.bookingDate),
+        invoice.hotelName || "-",
+        formatDateShort(invoice.checkInDate),
+        formatDateShort(invoice.checkOutDate),
+        formatBookingAmount(invoice),
+        firstNonEmpty(invoice.confirmationCode, invoice.referenceNumber) || "-",
+      ].map((value) => String(value ?? ""))),
+      startY: 24,
+      margin: { left: MARGIN, right: MARGIN, bottom: 14 },
+      styles: {
+        fontSize: 7.5,
+        cellPadding: 1.5,
+        overflow: "linebreak",
+        lineColor: [222, 226, 230],
+        lineWidth: 0.1,
+        textColor: [33, 37, 41],
+      },
+      headStyles: {
+        fillColor: PRINT_BRAND_RGB,
+        textColor: 255,
+        fontStyle: "bold",
+      },
+      alternateRowStyles: { fillColor: [248, 249, 250] },
+      columnStyles: {
+        0: { halign: "center", cellWidth: 10 },
+        8: { halign: "right" },
+      },
+    });
+
+    const pageCount = doc.getNumberOfPages();
+    doc.setFontSize(8);
+    doc.setTextColor(108, 117, 125);
+    for (let page = 1; page <= pageCount; page++) {
+      doc.setPage(page);
+      doc.text(`Page ${page} of ${pageCount}`, pageWidth - MARGIN, pageHeight - 6, {
+        align: "right",
+      });
+    }
+
+    // Opens the print dialog as soon as the viewer has loaded the PDF; the
+    // viewer's own print and download buttons stay available afterwards.
+    doc.autoPrint();
+
+    if (printBlobUrlRef.current) URL.revokeObjectURL(printBlobUrlRef.current);
+    const url = URL.createObjectURL(doc.output("blob"));
+    printBlobUrlRef.current = url;
+    setPdfTitle("Tax Invoice List");
+    setPdfUrl(url);
+    setShowPdfModal(true);
+  };
+
   // Booking extras live in a popover rather than an expanding row: an inline
   // detail row would add height the fixed viewport has no room for.
   const renderDetailPopover = (invoice) => (
@@ -793,6 +951,11 @@ export default function Invoice() {
   const handleClosePdfModal = () => {
     setShowPdfModal(false);
     setPdfUrl("");
+    setPdfTitle("Invoice PDF");
+    if (printBlobUrlRef.current) {
+      URL.revokeObjectURL(printBlobUrlRef.current);
+      printBlobUrlRef.current = "";
+    }
   };
 
   return (
@@ -820,9 +983,14 @@ export default function Invoice() {
                 )}
               </div>
               <div className="d-flex gap-2 invoice-no-print">
-                <Button variant="secondary" onClick={handlePrint}>
+                <Button
+                  variant="secondary"
+                  onClick={handlePrint}
+                  disabled={isPrinting || isLoading}
+                  title="Print every invoice in the list"
+                >
                   <FaPrint className="me-2" />
-                  Print
+                  {isPrinting ? "Preparing..." : "Print"}
                 </Button>
                 <Button
                   variant="secondary"
@@ -1338,7 +1506,7 @@ export default function Invoice() {
             fullscreen="lg-down"
           >
             <Modal.Header closeButton>
-              <Modal.Title>Invoice PDF</Modal.Title>
+              <Modal.Title>{pdfTitle}</Modal.Title>
             </Modal.Header>
             <Modal.Body style={{ padding: 0, height: "80vh" }}>
               {pdfLoading ? (
@@ -1366,7 +1534,7 @@ export default function Invoice() {
                     border: "none",
                     minHeight: "80vh",
                   }}
-                  title="Invoice PDF"
+                  title={pdfTitle}
                 />
               ) : (
                 <div

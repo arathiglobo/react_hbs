@@ -16,6 +16,9 @@ jest.mock("react-hot-toast", () => {
   const toast = { error: jest.fn(), success: jest.fn() };
   return { __esModule: true, toast, default: toast };
 });
+// The Print PDF is not under test here (and jsPDF needs TextEncoder, which jsdom lacks).
+jest.mock("jspdf", () => jest.fn());
+jest.mock("jspdf-autotable", () => jest.fn());
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
