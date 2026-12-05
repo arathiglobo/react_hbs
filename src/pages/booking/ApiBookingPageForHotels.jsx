@@ -51,6 +51,7 @@ import {
   chargesFromLine,
   alignFirstChargeBand,
   parseSupplierDate,
+  ratehawkPolicyLine,
   DEADLINE_TIME_EOD,
 } from "../../utils/rateDeadline";
 import { bookingPolicyLines, describeBooking } from "../../utils/cancellationSummary";
@@ -2845,7 +2846,14 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
                       // 05 Jun 2027 to …", "Valid 6/6/2027" → "6/5/2027").
                       const bookingDeadline = deriveDeadlineDate(selectedRate);
                       const chargesFrom = chargesFromLine(bookingDeadline);
-                      const allPolicies = selectedRate.flatMap((r) => {
+                      // RateHawk rows state their exact UAE times and time
+                      // zone in their own words: no date-only "Valid" line,
+                      // charges in the display currency.
+                      const ratehawkRows = Number(bookingData?.payload?.apiId) === 14;
+                      // One RateHawk rate covers every room (one set of
+                      // terms for the whole booking): listed once.
+                      const policyRates = ratehawkRows ? selectedRate.slice(0, 1) : selectedRate;
+                      const allPolicies = policyRates.flatMap((r) => {
                         const rows = r.cancellationPolicy || [];
                         return chargesFrom && resolveDeadlineDate(r)
                           ? alignFirstChargeBand(
@@ -2874,12 +2882,14 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
                             className="policy-text"
                             style={{ whiteSpace: "pre-line" }}
                           >
-                            {stripPolicyHtml(p?.policyText) || "—"}
+                            {(ratehawkRows
+                              ? ratehawkPolicyLine(p, formatPrice)
+                              : stripPolicyHtml(p?.policyText)) || "—"}
                           </div>
                           {/* Read day-first like the deadline is
                               (parseSupplierDate), so a supplier's
                               "05/06/2027" is 5 Jun, never 6 May. */}
-                          {(p?.fromDate || p?.toDate) && (
+                          {!ratehawkRows && (p?.fromDate || p?.toDate) && (
                             <div className="policy-meta">
                               Valid{" "}
                               {p?.fromDate

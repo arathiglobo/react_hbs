@@ -143,14 +143,27 @@ export const isExactDeadlinePassed = (value) => {
   return d ? uaeNow() > d : false;
 };
 
-/** "04:00 AM (UAE)" for an exact deadline. */
-export const exactTimeLabel = (d) => {
+/**
+ * Named after every exact (RateHawk) time. RateHawk's times are UTC+0 and are
+ * shown converted, so the label says which clock they are on (certification,
+ * "Cancellation policies"). Day deadlines keep DEADLINE_TIME_EOD.
+ */
+export const EXACT_TIME_ZONE_LABEL = "(UAE time, UTC+4)";
+
+/** "04:00 AM" for an exact UAE time, or null without a time. */
+const clockTime = (d) => {
   const t = parseExactUaeTime(d);
-  if (!t) return DEADLINE_TIME_EOD;
+  if (!t) return null;
   const h = t.getHours();
   const hh = String(h % 12 === 0 ? 12 : h % 12).padStart(2, "0");
   const mm = String(t.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm} ${h < 12 ? "AM" : "PM"} (UAE)`;
+  return `${hh}:${mm} ${h < 12 ? "AM" : "PM"}`;
+};
+
+/** "04:00 AM (UAE time, UTC+4)" for an exact deadline. */
+export const exactTimeLabel = (d) => {
+  const t = clockTime(d);
+  return t ? `${t} ${EXACT_TIME_ZONE_LABEL}` : DEADLINE_TIME_EOD;
 };
 
 /** A resolved deadline Date as text: exact → "20 Dec 2026, 04:00 AM (UAE)", day → "…, 11:59 PM (UAE)". */
@@ -314,6 +327,34 @@ export const alignFirstChargeBand = (rows, deadline) => {
     if (!d || d.getTime() !== first.getTime()) return r;
     return moveRowStart(r, first, target) || r;
   });
+};
+
+/** "13 Jun 2027, 04:00 AM" for an exact UAE time ("2027-06-13T04:00:00"), or null. */
+const exactDayAndTime = (value) => {
+  const d = parseExactUaeTime(value);
+  return d ? `${pad2(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${clockTime(d)}` : null;
+};
+
+/**
+ * One RateHawk cancellation row as the policy pop-ups show it. A charge row
+ * is worded again from its own fields, with the amount in the display
+ * currency (`formatPrice`, e.g. "USD 91.00") and its exact UAE times named
+ * "(UAE time, UTC+4)" — the same sentence the server writes in AED
+ * (RatehawkPolicyRows), which is what the booking saves. A free row, or a row
+ * whose times can't be read, keeps the server's words.
+ */
+export const ratehawkPolicyLine = (row, formatPrice) => {
+  const text = String(row?.policyText ?? "").trim();
+  const charge = Number(row?.value);
+  if (!(charge > 0) || typeof formatPrice !== "function") return text;
+  const from = row?.fromDate ? exactDayAndTime(row.fromDate) : null;
+  const to = row?.toDate ? exactDayAndTime(row.toDate) : null;
+  if ((row?.fromDate && !from) || (row?.toDate && !to)) return text;
+  const what = `Cancellation charge: ${formatPrice(charge)}`;
+  if (from && to) return `${what} if cancelled between ${from} and ${to} ${EXACT_TIME_ZONE_LABEL}.`;
+  if (from) return `${what} if cancelled from ${from} ${EXACT_TIME_ZONE_LABEL} onwards.`;
+  if (to) return `${what} if cancelled before ${to} ${EXACT_TIME_ZONE_LABEL}.`;
+  return `${what} if cancelled at any time after booking.`;
 };
 
 /** Passed? Exact deadlines by the minute, day deadlines by the UAE day. */

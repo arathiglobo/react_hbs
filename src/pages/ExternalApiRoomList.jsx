@@ -61,6 +61,7 @@ import {
 } from "../utils/inhouseBookingData";
 import RoomFilters from "../components/roomlist/RoomFilters";
 import CancellationSummary from "../components/roomlist/CancellationSummary";
+import HotelImportantInfo, { hasImportantInfo } from "../components/roomlist/HotelImportantInfo";
 import useRoomFilters from "../hooks/useRoomFilters";
 import { roomTypeNameForRate } from "../utils/mealPlanCategory";
 import {
@@ -74,6 +75,7 @@ import {
   DEADLINE_TIME_EOD,
   RateDeadlinePill,
   formatDeadlineDay,
+  ratehawkPolicyLine,
   resolveInhouseDeadline,
 } from "../utils/rateDeadline";
 import { describeCancellation } from "../utils/cancellationSummary";
@@ -172,12 +174,12 @@ const repricedHotelOrThrow = (resp) => {
 };
 
 /**
- * IWTX (12) / X3 (15): what the room list showed for the picked rate, kept on
- * the re-checked rate so the Room Details pop-up can say what changed
- * (recheckChanges).
+ * IWTX (12) / X3 (15) / RateHawk (14): what the room list showed for the
+ * picked rate, kept on the re-checked rate so the Room Details pop-up can say
+ * what changed (recheckChanges).
  */
 const searchedFigures = (apiId, rate) =>
-  (apiId === 12 || apiId === 15) && rate
+  (apiId === 12 || apiId === 14 || apiId === 15) && rate
     ? {
         searched: {
           rate: rate.totalRate,
@@ -186,6 +188,24 @@ const searchedFigures = (apiId, rate) =>
         },
       }
     : {};
+
+/**
+ * RateHawk (14) prices a multi-room search as ONE rate for every room: its
+ * amount is the total for all rooms and guests, for the same room type
+ * (certification, "Multiroom booking"). The booking keeps one row per room, so
+ * that total is split into one share per room, to the cent, the last room
+ * taking what is left. The rows then add up to RateHawk's total wherever they
+ * are summed (Room Details, booking page, credit check, the booking itself),
+ * instead of the total being counted once per room.
+ */
+const splitAcrossRooms = (total, rooms) => {
+  const n = Math.max(1, Number(rooms) || 1);
+  const cents = Math.round((Number(total) || 0) * 100);
+  const share = Math.floor(cents / n);
+  return Array.from({ length: n }, (_, i) =>
+    (i === n - 1 ? cents - share * (n - 1) : share) / 100,
+  );
+};
 
 /**
  * Every adult of a searched room, for the IWTX / X3 re-check. The re-check used
@@ -423,10 +443,12 @@ const ExternalApiRoomList = () => {
   });
   const [prebookLoading, setPrebookLoading] = useState(false);
   const [prebookError, setPrebookError] = useState(null);
-  // GRN "price / policy changed since search" gate. Set after recheck when
+  // "Price / policy changed since search" gate. Set after a GRN recheck when
   // GRN's price_changed / cp_changed (or our own search-vs-recheck diff)
-  // reports a change: { items: [...], onAccept } — the Room Details modal
-  // only opens after the operator accepts the NEW terms.
+  // reports a change, and after a RateHawk prebook that returned another
+  // price (openRatehawkRoomDetails): { items: [...], onAccept, title?,
+  // intro?, acceptLabel? } — the Room Details modal only opens after the
+  // operator accepts the NEW terms.
   const [grnChangeNotice, setGrnChangeNotice] = useState(null);
   // rateKey -> AtharvaPreBookResponseDTO (fresh tokenId/hKey/rateKey/policies)
   const [atharvaPrebookCache, setAtharvaPrebookCache] = useState({});
@@ -812,6 +834,79 @@ const ExternalApiRoomList = () => {
   };
 
   /**
+   * After the RateHawk prebook(s): when RateHawk returned a rate at another
+   * price (changes.price_changed — the backend lets it be up to
+   * app.ratehawk.booking.price-increase-percent higher), the user first sees
+   * the old and new price and Room Details opens only once they accept it;
+   * "Go back to rates" leaves them on the list (certification, "Prebook
+   * method usage"). Otherwise Room Details opens straight away.
+   * `searchRates[i]` is the room list's rate of room i, `liveResults[i]` its
+   * prebook answer. A multi-room search passes its one rate and
+   * `roomsTogether` (the number of rooms it books): RateHawk prices every room
+   * in that one rate, so its old and new prices are already the totals.
+   */
+  const openRatehawkRoomDetails = (searchRates, liveResults, roomsTogether = 1) => {
+    const items = searchRates
+      .map((r, i) => {
+        const live = liveResults[i];
+        if (live?.priceChanged !== true) return null;
+        return {
+          roomLabel: [
+            roomsTogether > 1
+              ? `All ${roomsTogether} rooms`
+              : searchRates.length > 1
+                ? `Room ${i + 1}`
+                : null,
+            live.roomCategory || r?.roomCategory,
+            live.mealPlan || r?.mealPlan,
+          ]
+            .filter(Boolean)
+            .join(" • "),
+          priceChanged: true,
+          policyChanged: false,
+          oldPrice: r?.totalRate ?? null,
+          newPrice: live.rate ?? null,
+        };
+      })
+      .filter(Boolean);
+    if (items.length === 0) {
+      setShowBookingModal(true);
+      return;
+    }
+    const before = items.reduce((sum, it) => sum + (Number(it.oldPrice) || 0), 0);
+    const after = items.reduce((sum, it) => sum + (Number(it.newPrice) || 0), 0);
+    const up = after > before;
+    const change =
+      before > 0 && Math.abs(after - before) >= 0.005
+        ? ` (${up ? "+" : "−"}${((Math.abs(after - before) / before) * 100).toFixed(1)}%)`
+        : "";
+    setGrnChangeNotice({
+      title: up ? "Price increased" : "Price changed",
+      intro: (
+        <>
+          The price of this rate {up ? "went up" : "changed"} when it was
+          checked just now, before booking
+          {before > 0 && (
+            <>
+              : <strong>{formatPrice(before)}</strong> →{" "}
+              <strong>{formatPrice(after)}</strong>
+              {change}
+            </>
+          )}
+          . The booking will use the <strong>new</strong> price. Accept it to
+          continue, or go back and choose another rate.
+        </>
+      ),
+      acceptLabel: "Accept new price & continue",
+      items,
+      onAccept: () => {
+        setGrnChangeNotice(null);
+        setShowBookingModal(true);
+      },
+    });
+  };
+
+  /**
    * GoGlobal Booking Valuation (OperationType 9) — the spec's mandatory
    * "check for price and cancellation deadline changes as well as late
    * remarks" step between availability and booking. Called from the RoomList
@@ -1006,6 +1101,10 @@ const ExternalApiRoomList = () => {
         selectedRoomLabel: label,
         nonRefundable: isNonRefundable,
         deadlineDate: isGoGlobal ? rate?.deadlineDate || null : null,
+        // RateHawk rows state their exact UAE times and time zone in their
+        // own words, so the date-only "Valid:" line is left off, and charges
+        // follow the display currency (ratehawkPolicyLine).
+        ratehawkRows: Number(supplierApiId) === apiIdMapping.RATEHAWK,
         // IWTX: the terms in plain words instead of the supplier's raw rows.
         summary:
           Number(supplierApiId) === apiIdMapping.IWTX
@@ -1747,6 +1846,20 @@ const ExternalApiRoomList = () => {
     blocksPricedPerRoom.has(blockOfRate(rate)) &&
     Number(rate.roomSrNo) !== roomSlotIndex + 1;
 
+  // RateHawk (14), multi-room search: each rate is ONE offer for every room
+  // and guest of the search, at one total, for the same room type
+  // (certification, "Multiroom booking"). Picking it in any room picks it for
+  // all of them, and its price reads as the total for all rooms.
+  const ratehawkRateCoversAllRooms = (rate) =>
+    isMultiRoom && String(selectionApiIdOfRate(rate) || "") === "14";
+  const hasRatehawkRates =
+    isMultiRoom &&
+    responseBlocks.some((block) =>
+      (block?.roomCategories || []).some((c) =>
+        (c?.availableRates || []).some(ratehawkRateCoversAllRooms),
+      ),
+    );
+
   // Amount a rate card prints as its price (multi-room: the rate's total;
   // single room: rate × rooms, falling back to the total). All suppliers
   // put the MARKED-UP figure in these two fields, so the accordion header
@@ -2102,7 +2215,15 @@ const ExternalApiRoomList = () => {
     // different rate per room, all sharing the same group_code (enforced
     // by the picker filter above + the backend guard). Fall through to the
     // generic per-slot setter below — do NOT mirror.
-    if (currentApiId === "20" && selectedRooms.length > 1 && bundleMode === "bundled") {
+    //
+    // RATEHAWK (apiId=14) multi-room: always mirrored. A RateHawk rate is
+    // one offer for every room and guest of the search (one book_hash, one
+    // total, one room type), so rooms can't take different rates; another
+    // room type means a separate booking (certification, "Multiroom booking").
+    if (
+      selectedRooms.length > 1 &&
+      ((currentApiId === "20" && bundleMode === "bundled") || currentApiId === "14")
+    ) {
       setSelectedRooms((prev) => {
         const currentlySelectedInClicked =
           prev[roomIndex]?.selectedRate === rate;
@@ -2409,16 +2530,14 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
           currency: live.currency || rate.currency,
 
           // Keep the ORIGINAL search-time h-… hash on roomTypeCode.
-          // RateHawk prebook hashes (p-…) expire quickly and, more
-          // importantly, RateHawk's /hotel/prebook/ endpoint only
-          // accepts h-… hashes — RatehawkHotelBookingService.createBooking
-          // ALWAYS runs its own prebook step 1 to obtain a fresh p-…
-          // hash right before booking/form/, per RateHawk's Recommended
-          // Flow. This FE prebook call is for display only (accurate
-          // rate + cancellation policies for the modal); reusing its
-          // p-… hash at booking time causes "hotel_not_found" once
-          // it expires (typically well within the time the operator
-          // takes to fill in guest details).
+          // This prebook is the booking's only prebook: the backend
+          // keeps its p-… hash (RatehawkPrebookHandoff, keyed by this
+          // h-… hash, 30 minutes) and createBooking goes straight to
+          // booking/form/ with it instead of prebooking again
+          // (RateHawk certification, "Workflow"). Only when that
+          // hand-off has expired does createBooking prebook itself,
+          // which needs the h-… hash (RateHawk's /hotel/prebook/
+          // rejects p-… hashes).
           roomTypeCode: rate.roomTypeCode,
           mealPlanCode: rate.mealPlanCode,
 
@@ -2432,12 +2551,17 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
           // Taxes RateHawk did NOT include in the price (paid at the
           // hotel) — the live prebook's figures, else the search's.
           ...ratehawkPayableAtHotel(live, rate),
+          // The room list's price and terms, so Room Details can say
+          // what the prebook changed.
+          ...searchedFigures(currentApiId, rate),
         },
       ];
 
       setSelectedRate(accurateRates);
       setLoadingRate(false);
-      setShowBookingModal(true);
+      // A higher price from the prebook is shown first; Room Details
+      // opens once the user accepts it.
+      openRatehawkRoomDetails([rate], [live]);
         } catch (err) {
           console.error("RateHawk live-rate fetch failed:", err);
           setLoadingRate(false);
@@ -2825,7 +2949,12 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
     // is unreachable through the UI. Backend still enforces the same
     // invariant as a safety net.
 
-    const sum = (key) => sumSelectedRooms(selectedRooms, key);
+    // RateHawk: every room holds the same rate, whose price is already the
+    // total for all rooms, so it is counted once, not once per room.
+    const sum = (key) =>
+      currentApiId === apiIdMapping.RATEHAWK
+        ? Number(slotRateValue(selectedRooms[0]?.selectedRate, 0, key)) || 0
+        : sumSelectedRooms(selectedRooms, key);
 
     // ─── INHOUSE rates of a mapped hotel → in-house booking flow. ───────
     // Same combined bookingData, credit gate (only when ANY room is
@@ -3052,32 +3181,57 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
       return;
     }
 
-    // ─── RATEHAWK multi-room prebook. One prebook per selected rate
-    //    (RateHawk's /hotel/prebook/ takes a single book_hash per call).
-    //    Fire in parallel, stitch the responses into the same "Room
-    //    Details" modal IWTX/X3/Darina use.
+    // ─── RATEHAWK multi-room prebook. A RateHawk rate is ONE offer for
+    //    every room and guest of the search: one book_hash, one total for
+    //    all rooms, one room type (certification, "Multiroom booking").
+    //    handleRateSelect gives every room the same rate, so there is
+    //    exactly one prebook (prebooking the same hash twice is a duplicate
+    //    call RateHawk flags — certification, "Workflow"). Its total is
+    //    split into per-room shares (splitAcrossRooms) so the rooms add up
+    //    to it instead of each carrying it. Same "Room Details" modal as
+    //    IWTX/X3/Darina.
     if (currentApiId === apiIdMapping.RATEHAWK) {
       const rates = selectedRooms.map((r) => r.selectedRate);
+      if (new Set(rates.map((r) => r?.roomTypeCode)).size !== 1) {
+        alert(
+          "These rates cover all rooms together, so every room must have the same rate. " +
+            "To book different room types, make a separate booking for each.",
+        );
+        return;
+      }
+      const roomsTogether = rates.length;
       setLoadingRate(true);
       (async () => {
         try {
-          const results = await Promise.all(rates.map((r) => fetchRatehawkPrebook(r)));
-          const firstFail = results.find((r) => !r?.success);
-          if (firstFail) {
+          const live = (await fetchRatehawkPrebook(rates[0])) || {};
+          if (!live.success) {
             setLoadingRate(false);
-            const gone = results.find((r) => r?.searchAgain);
-            if (gone) {
-              setRateGone({ message: gone.message });
+            if (live.searchAgain) {
+              setRateGone({ message: live.message });
               return;
             }
             alert(
-              firstFail.message ||
-                "One of the selected rates is no longer available. Please reselect.",
+              live.message ||
+                "The selected rate is no longer available. Please reselect.",
             );
             return;
           }
+          const searchedRate = rates[0];
+          const shares = splitAcrossRooms(
+            live.rate ?? searchedRate.totalRate,
+            roomsTogether,
+          );
+          const totalWithoutMarkup =
+            live.rateWithoutMarkup ?? searchedRate.totalRateWithoutMarkup;
+          const sharesWithoutMarkup =
+            totalWithoutMarkup == null
+              ? null
+              : splitAcrossRooms(totalWithoutMarkup, roomsTogether);
+          const searchedShares = splitAcrossRooms(
+            searchedRate.totalRate,
+            roomsTogether,
+          );
           const accurateRates = rates.map((r, i) => {
-            const live = results[i] || {};
             return {
               roomNo: i + 1,
               hotelId: hotel.hotelId,
@@ -3091,12 +3245,15 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                   ? live.nonRefundable
                   : r.nonRefundable,
               refundTerms: live.refundTerms ?? r.refundTerms,
-              rate: live.rate ?? r.totalRate,
-              rateWithoutMarkup:
-                live.rateWithoutMarkup ?? r.totalRateWithoutMarkup,
+              // This room's share of RateHawk's one total for all rooms.
+              rate: shares[i],
+              rateWithoutMarkup: sharesWithoutMarkup ? sharesWithoutMarkup[i] : null,
+              // How many rooms the one rate books: Room Details shows its
+              // total once, not a price per room.
+              roomsPricedTogether: roomsTogether,
               currency: live.currency || r.currency,
               // ORIGINAL search-time h-… hash — see single-room branch
-              // above for rationale (BE re-prebooks at booking time).
+              // above (the booking reuses this prebook via the backend).
               roomTypeCode: r.roomTypeCode,
               mealPlanCode: r.mealPlanCode,
               cancellationPolicy:
@@ -3105,11 +3262,14 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 r.cancellationPolicies,
               deadlineDate: live.deadlineDate ?? r.deadlineDate,
               ...ratehawkPayableAtHotel(live, r),
+              // The searched total split the same way, so "price changed
+              // since search" compares like with like.
+              ...searchedFigures(currentApiId, { ...r, totalRate: searchedShares[i] }),
             };
           });
           setSelectedRate(accurateRates);
           setLoadingRate(false);
-          setShowBookingModal(true);
+          openRatehawkRoomDetails([searchedRate], [live], roomsTogether);
         } catch (err) {
           console.error("RateHawk multi-room live-rate fetch failed:", err);
           setLoadingRate(false);
@@ -3615,6 +3775,12 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
   // in the Room Details modal — what that modal's Continue books with.
   const modalBlock = roomData.hotels[modalBlockIndex] || roomData.hotels[0];
   const modalPayload = payloadForBlock(modalBlock);
+
+  // Hotel policies travel on the supplier block that has them (today only
+  // RateHawk's, as `importantInfo`). A mapped hotel shows them from whichever
+  // block carries them; the Room Details pop-up repeats its own block's.
+  const hotelImportantInfo =
+    (roomData.hotels || []).map((b) => b?.importantInfo).find(hasImportantInfo) || null;
   const modalIsGrnSupplier = isMergedResponse
     ? resolveApiId(modalBlock) === apiIdMapping.GRN
     : Number(roomData?.payload?.apiId) === apiIdMapping.GRN;
@@ -4033,6 +4199,11 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
               </Card.Body>
             </Card>
 
+            {/* Hotel policies (check-in rules, children, extra beds, deposits,
+                extra fees …) from the supplier's hotel content — RateHawk asks
+                that these are shown. Nothing renders when there are none. */}
+            <HotelImportantInfo info={hotelImportantInfo} />
+
             {/* Room categories area — grid/list toggle + filter sidebar +
                 per-room accordion (only in multi-room mode). */}
             <div className="room-categories-section">
@@ -4086,6 +4257,21 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                     </Alert>
                   )}
                 </div>
+              )}
+
+              {/* RateHawk, multi-room search: its rates are priced for every
+                  room together (certification, "Multiroom booking"). No
+                  supplier name: agents don't see it. */}
+              {hasRatehawkRates && (
+                <Alert variant="info" className="mb-3 py-2 small">
+                  {isMergedResponse
+                    ? `Rates marked “Select for all ${numRooms} rooms” book`
+                    : "These rates book"}{" "}
+                  all {numRooms} rooms together, in the same room type: their
+                  price is the total for every room and guest. Picking one
+                  selects it for all rooms. To book different room types, make
+                  a separate booking for each.
+                </Alert>
               )}
 
               <div className="d-flex justify-content-between align-items-center mb-4 gap-2 flex-wrap">
@@ -4510,6 +4696,13 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                               )
                                               .filter(Boolean)
                                           : [];
+                                      // RateHawk, multi-room: one rate for
+                                      // every room, priced for all of them.
+                                      const coversAllRooms =
+                                        ratehawkRateCoversAllRooms(rate);
+                                      const coversAllRoomsPriceNote = `total for ${numRooms} rooms · ${stayNights} night${
+                                        stayNights === 1 ? "" : "s"
+                                      }`;
                                       return (
                                         <Col
                                           key={rateIndex}
@@ -4620,8 +4813,11 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                                         EVERY room in the rate (no_of_rooms=N),
                                                         so say so — otherwise the same figure
                                                         shown under Room 1 and Room 2 reads as
-                                                        two separate prices. */}
-                                                    {isGrnMultiRoomFlow &&
+                                                        two separate prices. RateHawk's covers
+                                                        every room of the search. */}
+                                                    {coversAllRooms
+                                                      ? coversAllRoomsPriceNote
+                                                      : isGrnMultiRoomFlow &&
                                                     rateCovers > 1
                                                       ? `for ${rate.numberOfRooms} rooms · ${
                                                           stayNights > 1
@@ -4726,7 +4922,11 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                                       name={`rate-radio-grid-room-${roomSlotIndex}`}
                                                       className="w-100 mt-1 mb-1"
                                                       label={
-                                                        isSelectedForThisSlot
+                                                        coversAllRooms
+                                                          ? isSelectedForThisSlot
+                                                            ? `Selected for all ${numRooms} rooms`
+                                                            : `Select for all ${numRooms} rooms`
+                                                          : isSelectedForThisSlot
                                                           ? linkedSlotNumbers.length > 0
                                                             ? `Selected for Room ${roomSlotIndex + 1} + ${linkedSlotNumbers.join(", ")}`
                                                             : `Selected for Room ${roomSlotIndex + 1}`
@@ -4936,7 +5136,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                                       simplification: drop the multiplication
                                                       breakdown, show only "for N nights". */}
                                                   <div className="small text-muted">
-                                                    {isGrnMultiRoomFlow &&
+                                                    {coversAllRooms
+                                                      ? coversAllRoomsPriceNote
+                                                      : isGrnMultiRoomFlow &&
                                                     rateCovers > 1
                                                       ? `for ${rate.numberOfRooms} rooms · ${
                                                           stayNights > 1
@@ -4988,7 +5190,11 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                                         id={`rate-radio-list-${roomSlotIndex}-${index}-${rateIndex}`}
                                                         name={`rate-radio-list-room-${roomSlotIndex}`}
                                                         label={
-                                                          isSelectedForThisSlot
+                                                          coversAllRooms
+                                                            ? isSelectedForThisSlot
+                                                              ? `Selected for all ${numRooms} rooms`
+                                                              : `Select for all ${numRooms} rooms`
+                                                            : isSelectedForThisSlot
                                                             ? linkedSlotNumbers.length > 0
                                                               ? `Selected for Room ${roomSlotIndex + 1} + ${linkedSlotNumbers.join(", ")}`
                                                               : `Selected for Room ${roomSlotIndex + 1}`
@@ -5359,9 +5565,9 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                     )}
                   </div>
                 )}
-                {/* IWTX / X3 (apiId 12 / 15) re-check notice — only when the supplier
-                    answered with another price or another cancellation rule
-                    than the room list showed. */}
+                {/* IWTX / X3 / RateHawk (apiId 12 / 15 / 14) re-check notice — only
+                    when the supplier answered with another price or another
+                    cancellation rule than the room list showed. */}
                 {(() => {
                   const change = recheckChanges(selectedRate);
                   if (!change || (!change.priceChanged && !change.termsChanged)) {
@@ -5461,6 +5667,18 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                             <span>Meal Plan:</span>
                             <span className="fw-semibold">{rate.mealPlan}</span>
                           </div>
+                          {/* RateHawk, multi-room: one rate priced for all
+                              rooms together — its total (and any taxes paid
+                              at the hotel) is shown once, below the rooms. */}
+                          {rate?.roomsPricedTogether > 1 ? (
+                            <div className="d-flex justify-content-between mb-2">
+                              <span>Price:</span>
+                              <span className="text-muted">
+                                One total for all {rate.roomsPricedTogether} rooms (below)
+                              </span>
+                            </div>
+                          ) : (
+                          <>
                           {activeUserRole === "ADMIN" && (
                             <div className="d-flex justify-content-between mb-2">
                               <span>
@@ -5485,6 +5703,8 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                           {(rate?.payableAtHotelAmount != null ||
                             rate?.payableAtHotelDescription) && (
                             <div className="mb-2">{renderPayableAtHotelPill(rate)}</div>
+                          )}
+                          </>
                           )}
                           <div className="d-flex justify-content-between mb-2">
                             <span>Refund Status:</span>
@@ -5529,17 +5749,32 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 {selectedRate && selectedRate.length > 1 && (
                   <div className="d-flex justify-content-between align-items-center pt-3 mt-2 border-top">
                     <span className="fw-semibold">
-                      Grand Total ({selectedRate.length} rooms
-                      {stayNights > 1 ? ` × ${stayNights} nights` : ""}):
+                      {selectedRate[0]?.roomsPricedTogether > 1
+                        ? `Total for all ${selectedRate.length} rooms${
+                            stayNights > 1 ? `, ${stayNights} nights` : ""
+                          }:`
+                        : `Grand Total (${selectedRate.length} rooms${
+                            stayNights > 1 ? ` × ${stayNights} nights` : ""
+                          }):`}
                     </span>
                     <span className="fs-5 fw-bold text-primary">
                       {formatPrice(grandTotal)}
                     </span>
                   </div>
                 )}
+                {/* RateHawk, multi-room: the one rate's taxes paid at the
+                    hotel, once for all rooms (each room row carries them). */}
+                {selectedRate?.[0]?.roomsPricedTogether > 1 &&
+                  (selectedRate[0].payableAtHotelAmount != null ||
+                    selectedRate[0].payableAtHotelDescription) && (
+                    <div className="mt-2">{renderPayableAtHotelPill(selectedRate[0])}</div>
+                  )}
               </>
             );
           })()}
+          {/* The hotel's policies once more, right before Continue — for the
+              supplier this pop-up books with (RateHawk metapolicy). */}
+          <HotelImportantInfo info={modalBlock?.importantInfo} compact />
         </Modal.Body>
         <Modal.Footer>
           <Button
@@ -5753,14 +5988,15 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
           ) : policiesModalData.cancellationPolicies?.length > 0 ? (
             <ul className="mb-4 ps-3">
               {policiesModalData.cancellationPolicies.map((policy, idx) => {
-                const validity = renderPolicyValidity(
-                  policy?.fromDate,
-                  policy?.toDate,
-                );
+                const validity = policiesModalData.ratehawkRows
+                  ? null
+                  : renderPolicyValidity(policy?.fromDate, policy?.toDate);
                 return (
                   <li key={idx} className="mb-2">
                     <div style={{ whiteSpace: "pre-line" }}>
-                      {stripHtmlTags(policy?.policyText)}
+                      {policiesModalData.ratehawkRows
+                        ? ratehawkPolicyLine(policy, formatPrice)
+                        : stripHtmlTags(policy?.policyText)}
                     </div>
                     {validity && (
                       <small className="text-muted">{validity}</small>
@@ -5911,11 +6147,16 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
       </Modal>
 
       {/* GRN: price / cancellation-policy changed between search and
-          recheck. The Room Details modal opens only after the operator
-          accepts the NEW terms; "Go back" leaves them on the rate list. */}
+          recheck. RateHawk: the prebook returned another price
+          (changes.price_changed). The Room Details modal opens only after
+          the operator accepts the NEW terms; "Go back" leaves them on the
+          rate list. */}
       <GrnChangeNoticeModal
         show={!!grnChangeNotice}
         items={grnChangeNotice?.items || []}
+        title={grnChangeNotice?.title}
+        intro={grnChangeNotice?.intro}
+        acceptLabel={grnChangeNotice?.acceptLabel}
         formatPrice={formatPrice}
         onAccept={() => grnChangeNotice?.onAccept?.()}
         onCancel={() => setGrnChangeNotice(null)}

@@ -10,6 +10,7 @@ import {
   isResolvedDeadlinePassed,
   packageCutoffDay,
   parseExactUaeTime,
+  ratehawkPolicyLine,
   resolveDeadlineInfo,
   uaeNow,
 } from "./rateDeadline";
@@ -36,11 +37,11 @@ describe("exact RateHawk deadlines", () => {
   });
 
   test("labels and formats the exact time", () => {
-    expect(exactTimeLabel("2026-12-20T04:00")).toBe("04:00 AM (UAE)");
-    expect(exactTimeLabel("2026-12-20T23:59")).toBe("11:59 PM (UAE)");
-    expect(exactTimeLabel("2026-12-20T12:30")).toBe("12:30 PM (UAE)");
+    expect(exactTimeLabel("2026-12-20T04:00")).toBe("04:00 AM (UAE time, UTC+4)");
+    expect(exactTimeLabel("2026-12-20T23:59")).toBe("11:59 PM (UAE time, UTC+4)");
+    expect(exactTimeLabel("2026-12-20T12:30")).toBe("12:30 PM (UAE time, UTC+4)");
     expect(formatResolvedDeadline(parseExactUaeTime("2026-12-20T04:00"))).toBe(
-      "20 Dec 2026, 04:00 AM (UAE)",
+      "20 Dec 2026, 04:00 AM (UAE time, UTC+4)",
     );
     // A day deadline keeps the end-of-day wording.
     expect(formatResolvedDeadline(new Date(2026, 11, 19))).toBe("19 Dec 2026, 11:59 PM (UAE)");
@@ -122,7 +123,7 @@ describe("policy popup: when cancellation charges begin", () => {
 
   test("an exact RateHawk deadline charges from that moment", () => {
     expect(chargesFromLine(parseExactUaeTime("2026-12-20T04:00"))).toBe(
-      "From 20th Dec 2026, 04:00 AM (UAE), cancellation charges will be applied",
+      "From 20th Dec 2026, 04:00 AM (UAE time, UTC+4), cancellation charges will be applied",
     );
   });
 
@@ -222,5 +223,40 @@ describe("policy popup: first charge band starts when charges begin", () => {
   test("no deadline, nothing moves", () => {
     const rows = [{ fromDate: "2027-06-06", value: 100, policyText: "From 06 Jun 2027: 100%" }];
     expect(alignFirstChargeBand(rows, null)).toEqual(rows);
+  });
+});
+
+describe("ratehawkPolicyLine", () => {
+  const usd = (aed) => `USD ${(aed / 3.67).toFixed(2)}`;
+
+  test("a charge band is worded in the display currency with its UAE times", () => {
+    const row = {
+      fromDate: "2027-06-13T04:00:00",
+      toDate: "2027-06-14T04:00:00",
+      value: 333.97,
+      policyText: "Cancellation charge: AED 333.97 if cancelled between …",
+    };
+    expect(ratehawkPolicyLine(row, usd)).toBe(
+      "Cancellation charge: USD 91.00 if cancelled between 13 Jun 2027, 04:00 AM and 14 Jun 2027, 04:00 AM (UAE time, UTC+4).",
+    );
+  });
+
+  test("open ends", () => {
+    expect(ratehawkPolicyLine({ fromDate: "2027-06-14T04:00:00", value: 667.94 }, usd)).toBe(
+      "Cancellation charge: USD 182.00 if cancelled from 14 Jun 2027, 04:00 AM (UAE time, UTC+4) onwards.",
+    );
+    expect(ratehawkPolicyLine({ value: 649.59 }, usd)).toBe(
+      "Cancellation charge: USD 177.00 if cancelled at any time after booking.",
+    );
+  });
+
+  test("a free row and an unreadable time keep the server's words", () => {
+    const free = {
+      fromDate: "2027-06-13T04:00:00",
+      policyText: "Free cancellation until 13 Jun 2027, 04:00 AM (UAE time, UTC+4).",
+    };
+    expect(ratehawkPolicyLine(free, usd)).toBe(free.policyText);
+    const odd = { fromDate: "soon", value: 10, policyText: "Cancellation charge: AED 10.00 from soon (UTC)." };
+    expect(ratehawkPolicyLine(odd, usd)).toBe(odd.policyText);
   });
 });
