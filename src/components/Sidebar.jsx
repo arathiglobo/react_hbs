@@ -867,6 +867,15 @@ export function buildSidebarItems({ currentRole, hotelId, dashboardPath }) {
           label: "Card Payments",
           to: "/finance/card-payments",
         },
+        {
+          // Change a cancelled hotel booking's cancellation charge after a
+          // negotiated refund; the difference is refunded to the agent's
+          // credit and shows on the Ledger. Seeded as
+          // fin_cancellation_charges in the backend's MenuItemSeeder.
+          code: "fin_cancellation_charges",
+          label: "Cancellation Charges",
+          to: "/finance/cancellation-charges",
+        },
       ],
     },
     // {
