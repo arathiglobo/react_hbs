@@ -7,7 +7,7 @@ import {
   Form,
   Badge,
   Spinner,
-  
+
 } from "react-bootstrap";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
@@ -63,6 +63,7 @@ export default function MakeUrOwnPackage() {
       timeout = setTimeout(later, wait);
     };
   }
+  
 
   // Debounced city search function
   const debouncedCitySearch = React.useRef(
