@@ -123,7 +123,8 @@ const isManualAdjustment = (e) =>
   (e.entryType === "ADJUSTMENT_CREDIT" || e.entryType === "ADJUSTMENT_DEBIT");
 
 // Finance changed a cancelled booking's cancellation charge (Finance →
-// Cancellation Charges): its own line, next to the cancellation's line.
+// Refund Review → Cancellation Charges): its own line, next to the
+// cancellation's line.
 const isChargeChange = (e) =>
   e.entryType === "CANCELLATION_CHARGE_LOWERED" ||
   e.entryType === "CANCELLATION_CHARGE_RAISED";

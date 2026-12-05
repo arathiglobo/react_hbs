@@ -12,8 +12,6 @@ import {
   Alert,
   Pagination,
 } from "react-bootstrap";
-import Sidebar from "../../components/Sidebar";
-import Topbar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
 import { toast } from "react-hot-toast";
 import Swal from "sweetalert2";
@@ -22,7 +20,9 @@ import { escapeHtml } from "../../utils/safeHtml";
 import { getCurrentActiveRole } from "../../utils/authSession";
 
 /**
- * Finance → Cancellation Charges.
+ * Finance → Refund Review → "Cancellation Charges" button (next to
+ * "Resolved"). RefundReview.jsx shows this panel under its own header; it
+ * is no longer a page or a menu entry of its own.
  *
  * Change the cancellation charge of a cancelled hotel booking (in-house or any
  * supplier) after Finance agreed a refund with the hotel or supplier — also for
@@ -411,248 +411,242 @@ export default function CancellationCharges() {
   const isCredit = detail?.paymentChannel === "CREDIT";
 
   return (
-    <div className="min-vh-100 bg-light d-flex flex-column">
-      <Topbar />
-      <div className="d-flex flex-grow-1">
-        <Sidebar />
-        <main className="flex-grow-1 p-2 p-md-4" style={{ minWidth: 0 }}>
-          {/* ── Header + filters ─────────────────────────────────── */}
-          <Card className="shadow-sm rounded-xl mb-3">
-            <Card.Header className="d-flex justify-content-between align-items-center flex-wrap gap-2">
-              <div>
-                <span className="fw-semibold">Cancellation Charges</span>
-                <span className="text-muted ms-2 small">
-                  {data.totalElements} cancelled booking
-                  {data.totalElements === 1 ? "" : "s"}
-                </span>
-              </div>
+    <>
+      {/* ── Header + filters ─────────────────────────────────── */}
+      <Card className="shadow-sm rounded-xl mb-3">
+        <Card.Header className="d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>
+            <span className="fw-semibold">Cancellation Charges</span>
+            <span className="text-muted ms-2 small">
+              {data.totalElements} cancelled booking
+              {data.totalElements === 1 ? "" : "s"}
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="outline-secondary"
+            onClick={() => load(filters, page)}
+            disabled={loading}
+          >
+            <FaSyncAlt className="me-1" /> Refresh
+          </Button>
+        </Card.Header>
+        <Card.Body>
+          <p className="text-muted small mb-3">
+            When a hotel or supplier agrees to refund part of a cancelled
+            booking — even a non-refundable one — open the booking here
+            and enter the new cancellation charge or the new total refund.
+            For a booking paid from the agent's credit, only the difference
+            moves: it goes back to the agent's credit and shows on the
+            Ledger as <b>Cancellation charge lowered</b> (or is taken from
+            the credit as <b>Cancellation charge raised</b>). The original
+            cancellation line stays as it was, the booking's invoices bill
+            the new charge, and every change is kept in the booking's
+            history.
+            {!canSave && " Only an admin can save a change."}
+          </p>
+          <Row className="g-2 align-items-end">
+            <Col xs={12} md={4}>
+              <Form.Label className="small text-muted mb-1">Search</Form.Label>
+              <Form.Control
+                size="sm"
+                type="text"
+                placeholder="Booking code, hotel, agent or supplier reference"
+                value={draft.search}
+                onChange={(e) => setDraft({ ...draft, search: e.target.value })}
+                onKeyDown={(e) => e.key === "Enter" && applyFilters()}
+              />
+            </Col>
+            <Col xs={6} md={2}>
+              <Form.Label className="small text-muted mb-1">Hotel type</Form.Label>
+              <Form.Select
+                size="sm"
+                value={draft.source}
+                onChange={(e) => setDraft({ ...draft, source: e.target.value })}
+              >
+                <option value="">All</option>
+                <option value="INHOUSE">In-house</option>
+                <option value="SUPPLIER">Supplier</option>
+              </Form.Select>
+            </Col>
+            <Col xs={6} md={2}>
+              <Form.Label className="small text-muted mb-1">Changed here</Form.Label>
+              <Form.Select
+                size="sm"
+                value={draft.adjusted}
+                onChange={(e) => setDraft({ ...draft, adjusted: e.target.value })}
+              >
+                <option value="">All</option>
+                <option value="YES">Changed</option>
+                <option value="NO">Not changed</option>
+              </Form.Select>
+            </Col>
+            <Col xs={6} md={1}>
+              <Form.Label className="small text-muted mb-1">Cancelled from</Form.Label>
+              <Form.Control
+                size="sm"
+                type="date"
+                value={draft.from}
+                onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+              />
+            </Col>
+            <Col xs={6} md={1}>
+              <Form.Label className="small text-muted mb-1">to</Form.Label>
+              <Form.Control
+                size="sm"
+                type="date"
+                value={draft.to}
+                onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+              />
+            </Col>
+            <Col xs={12} md="auto" className="d-flex gap-2">
+              <Button size="sm" onClick={applyFilters} disabled={loading}>
+                <FaFilter className="me-1" /> Apply
+              </Button>
               <Button
                 size="sm"
                 variant="outline-secondary"
-                onClick={() => load(filters, page)}
+                onClick={resetFilters}
                 disabled={loading}
               >
-                <FaSyncAlt className="me-1" /> Refresh
+                <FaUndo className="me-1" /> Reset
               </Button>
-            </Card.Header>
-            <Card.Body>
-              <p className="text-muted small mb-3">
-                When a hotel or supplier agrees to refund part of a cancelled
-                booking — even a non-refundable one — open the booking here
-                and enter the new cancellation charge or the new total refund.
-                For a booking paid from the agent's credit, only the difference
-                moves: it goes back to the agent's credit and shows on the
-                Ledger as <b>Cancellation charge lowered</b> (or is taken from
-                the credit as <b>Cancellation charge raised</b>). The original
-                cancellation line stays as it was, the booking's invoices bill
-                the new charge, and every change is kept in the booking's
-                history.
-                {!canSave && " Only an admin can save a change."}
-              </p>
-              <Row className="g-2 align-items-end">
-                <Col xs={12} md={4}>
-                  <Form.Label className="small text-muted mb-1">Search</Form.Label>
-                  <Form.Control
-                    size="sm"
-                    type="text"
-                    placeholder="Booking code, hotel, agent or supplier reference"
-                    value={draft.search}
-                    onChange={(e) => setDraft({ ...draft, search: e.target.value })}
-                    onKeyDown={(e) => e.key === "Enter" && applyFilters()}
-                  />
-                </Col>
-                <Col xs={6} md={2}>
-                  <Form.Label className="small text-muted mb-1">Hotel type</Form.Label>
-                  <Form.Select
-                    size="sm"
-                    value={draft.source}
-                    onChange={(e) => setDraft({ ...draft, source: e.target.value })}
-                  >
-                    <option value="">All</option>
-                    <option value="INHOUSE">In-house</option>
-                    <option value="SUPPLIER">Supplier</option>
-                  </Form.Select>
-                </Col>
-                <Col xs={6} md={2}>
-                  <Form.Label className="small text-muted mb-1">Changed here</Form.Label>
-                  <Form.Select
-                    size="sm"
-                    value={draft.adjusted}
-                    onChange={(e) => setDraft({ ...draft, adjusted: e.target.value })}
-                  >
-                    <option value="">All</option>
-                    <option value="YES">Changed</option>
-                    <option value="NO">Not changed</option>
-                  </Form.Select>
-                </Col>
-                <Col xs={6} md={1}>
-                  <Form.Label className="small text-muted mb-1">Cancelled from</Form.Label>
-                  <Form.Control
-                    size="sm"
-                    type="date"
-                    value={draft.from}
-                    onChange={(e) => setDraft({ ...draft, from: e.target.value })}
-                  />
-                </Col>
-                <Col xs={6} md={1}>
-                  <Form.Label className="small text-muted mb-1">to</Form.Label>
-                  <Form.Control
-                    size="sm"
-                    type="date"
-                    value={draft.to}
-                    onChange={(e) => setDraft({ ...draft, to: e.target.value })}
-                  />
-                </Col>
-                <Col xs={12} md="auto" className="d-flex gap-2">
-                  <Button size="sm" onClick={applyFilters} disabled={loading}>
-                    <FaFilter className="me-1" /> Apply
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline-secondary"
-                    onClick={resetFilters}
-                    disabled={loading}
-                  >
-                    <FaUndo className="me-1" /> Reset
-                  </Button>
-                </Col>
-              </Row>
-            </Card.Body>
-          </Card>
+            </Col>
+          </Row>
+        </Card.Body>
+      </Card>
 
-          {/* ── List ─────────────────────────────────────────────── */}
-          <Card className="shadow-sm rounded-xl">
-            <Card.Body className="p-0">
-              {loadError && (
-                <Alert variant="danger" className="m-3">
-                  {loadError}
-                </Alert>
-              )}
-              <div className="table-responsive">
-                <Table hover size="sm" className="align-middle mb-0">
-                  <thead className="table-light">
-                    <tr>
-                      <th>Booking</th>
-                      <th>Hotel</th>
-                      <th>Agent</th>
-                      <th>Cancelled</th>
-                      <th>Policy</th>
-                      <th className="text-end">Amount (AED)</th>
-                      <th className="text-end">Charge</th>
-                      <th className="text-end">Refund</th>
-                      <th>Changes</th>
-                      <th />
+      {/* ── List ─────────────────────────────────────────────── */}
+      <Card className="shadow-sm rounded-xl">
+        <Card.Body className="p-0">
+          {loadError && (
+            <Alert variant="danger" className="m-3">
+              {loadError}
+            </Alert>
+          )}
+          <div className="table-responsive">
+            <Table hover size="sm" className="align-middle mb-0">
+              <thead className="table-light">
+                <tr>
+                  <th>Booking</th>
+                  <th>Hotel</th>
+                  <th>Agent</th>
+                  <th>Cancelled</th>
+                  <th>Policy</th>
+                  <th className="text-end">Amount (AED)</th>
+                  <th className="text-end">Charge</th>
+                  <th className="text-end">Refund</th>
+                  <th>Changes</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {loading && (
+                  <tr>
+                    <td colSpan={10} className="text-center py-5">
+                      <Spinner animation="border" size="sm" className="me-2" />
+                      Loading…
+                    </td>
+                  </tr>
+                )}
+                {!loading && data.items.length === 0 && (
+                  <tr>
+                    <td colSpan={10} className="text-center text-muted py-5">
+                      No cancelled bookings for these filters.
+                    </td>
+                  </tr>
+                )}
+                {!loading &&
+                  data.items.map((row) => (
+                    <tr key={row.bookingId}>
+                      <td className="text-nowrap fw-semibold">
+                        {row.bookingCode || row.bookingId}
+                      </td>
+                      <td style={{ minWidth: 180 }}>
+                        <div>{row.hotelName || "—"}</div>
+                        <Badge
+                          bg={row.inhouse ? "secondary-subtle" : "info-subtle"}
+                          text={row.inhouse ? "secondary" : "info-emphasis"}
+                        >
+                          {providerLabel(row.provider, row.inhouse)}
+                        </Badge>
+                      </td>
+                      <td>
+                        {row.agentName ||
+                          (row.agentId ? `Agent ${row.agentId}` : "—")}
+                      </td>
+                      <td className="text-nowrap small">
+                        {formatDateTime(row.cancelledAt)}
+                      </td>
+                      <td className="text-nowrap small">
+                        {row.refundStatus || "—"}
+                      </td>
+                      <td className="text-end text-nowrap">
+                        {money(row.bookingAmount)}
+                      </td>
+                      <td className="text-end text-nowrap">
+                        {money(row.currentCharge)}
+                      </td>
+                      <td className="text-end text-nowrap">
+                        {money(row.currentRefund)}
+                      </td>
+                      <td>
+                        {row.adjustmentCount > 0 ? (
+                          <Badge bg="primary" pill>
+                            {row.adjustmentCount}
+                          </Badge>
+                        ) : (
+                          <span className="text-muted small">—</span>
+                        )}
+                      </td>
+                      <td className="text-nowrap">
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => openBooking(row.bookingId)}
+                        >
+                          Open
+                        </Button>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {loading && (
-                      <tr>
-                        <td colSpan={10} className="text-center py-5">
-                          <Spinner animation="border" size="sm" className="me-2" />
-                          Loading…
-                        </td>
-                      </tr>
-                    )}
-                    {!loading && data.items.length === 0 && (
-                      <tr>
-                        <td colSpan={10} className="text-center text-muted py-5">
-                          No cancelled bookings for these filters.
-                        </td>
-                      </tr>
-                    )}
-                    {!loading &&
-                      data.items.map((row) => (
-                        <tr key={row.bookingId}>
-                          <td className="text-nowrap fw-semibold">
-                            {row.bookingCode || row.bookingId}
-                          </td>
-                          <td style={{ minWidth: 180 }}>
-                            <div>{row.hotelName || "—"}</div>
-                            <Badge
-                              bg={row.inhouse ? "secondary-subtle" : "info-subtle"}
-                              text={row.inhouse ? "secondary" : "info-emphasis"}
-                            >
-                              {providerLabel(row.provider, row.inhouse)}
-                            </Badge>
-                          </td>
-                          <td>
-                            {row.agentName ||
-                              (row.agentId ? `Agent ${row.agentId}` : "—")}
-                          </td>
-                          <td className="text-nowrap small">
-                            {formatDateTime(row.cancelledAt)}
-                          </td>
-                          <td className="text-nowrap small">
-                            {row.refundStatus || "—"}
-                          </td>
-                          <td className="text-end text-nowrap">
-                            {money(row.bookingAmount)}
-                          </td>
-                          <td className="text-end text-nowrap">
-                            {money(row.currentCharge)}
-                          </td>
-                          <td className="text-end text-nowrap">
-                            {money(row.currentRefund)}
-                          </td>
-                          <td>
-                            {row.adjustmentCount > 0 ? (
-                              <Badge bg="primary" pill>
-                                {row.adjustmentCount}
-                              </Badge>
-                            ) : (
-                              <span className="text-muted small">—</span>
-                            )}
-                          </td>
-                          <td className="text-nowrap">
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              onClick={() => openBooking(row.bookingId)}
-                            >
-                              Open
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </Table>
-              </div>
-            </Card.Body>
-            {data.totalPages > 1 && (
-              <Card.Footer className="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <span className="text-muted small">
-                  Page {page + 1} of {data.totalPages}
-                </span>
-                <Pagination size="sm" className="mb-0">
-                  <Pagination.Prev
-                    disabled={page === 0}
-                    onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  />
-                  {pageNumbers[0] > 0 && <Pagination.Ellipsis disabled />}
-                  {pageNumbers.map((n) => (
-                    <Pagination.Item
-                      key={n}
-                      active={n === page}
-                      onClick={() => setPage(n)}
-                    >
-                      {n + 1}
-                    </Pagination.Item>
                   ))}
-                  {pageNumbers[pageNumbers.length - 1] < data.totalPages - 1 && (
-                    <Pagination.Ellipsis disabled />
-                  )}
-                  <Pagination.Next
-                    disabled={page >= data.totalPages - 1}
-                    onClick={() =>
-                      setPage((p) => Math.min(data.totalPages - 1, p + 1))
-                    }
-                  />
-                </Pagination>
-              </Card.Footer>
-            )}
-          </Card>
-        </main>
-      </div>
+              </tbody>
+            </Table>
+          </div>
+        </Card.Body>
+        {data.totalPages > 1 && (
+          <Card.Footer className="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span className="text-muted small">
+              Page {page + 1} of {data.totalPages}
+            </span>
+            <Pagination size="sm" className="mb-0">
+              <Pagination.Prev
+                disabled={page === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              />
+              {pageNumbers[0] > 0 && <Pagination.Ellipsis disabled />}
+              {pageNumbers.map((n) => (
+                <Pagination.Item
+                  key={n}
+                  active={n === page}
+                  onClick={() => setPage(n)}
+                >
+                  {n + 1}
+                </Pagination.Item>
+              ))}
+              {pageNumbers[pageNumbers.length - 1] < data.totalPages - 1 && (
+                <Pagination.Ellipsis disabled />
+              )}
+              <Pagination.Next
+                disabled={page >= data.totalPages - 1}
+                onClick={() =>
+                  setPage((p) => Math.min(data.totalPages - 1, p + 1))
+                }
+              />
+            </Pagination>
+          </Card.Footer>
+        )}
+      </Card>
 
       {/* ── One booking ────────────────────────────────────────── */}
       <Modal
@@ -1092,6 +1086,6 @@ export default function CancellationCharges() {
           </Button>
         </Modal.Footer>
       </Modal>
-    </div>
+    </>
   );
 }

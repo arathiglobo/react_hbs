@@ -16,8 +16,6 @@ import {
   CalendarDays,
   FileSignature,
   BarChart3,
-  Tag,
-  ImagePlus,
   Dot,
   Utensils,
   Trophy,
@@ -26,7 +24,7 @@ import {
   KeyRound,
   Plug,
 } from "lucide-react";
-import { FaAd, FaBrain, FaBullhorn, FaBullseye, FaFileAlt, FaImages, FaRobot, FaTags, FaUser } from "react-icons/fa";
+import { FaBullhorn, FaFileAlt, FaImages, FaRobot, FaTags, FaUser } from "react-icons/fa";
 import axiosInstance from "./AxiosInstance";
 import { isAgentComingSoon, COMING_SOON_TITLE } from "../config/agentComingSoon";
 import { isPartnerRole } from "../config/partnerFeatures";
@@ -108,7 +106,6 @@ function SubmenuPendingBadge({ count }) {
 export default function Sidebar() {
   const [show, setShow] = useState(false);
   const handleClose = () => setShow(false);
-  const handleShow = () => setShow(true);
   const [openGroups, setOpenGroups] = useState({});
   const sidebarRef = useRef(null);
   const offcanvasRef = useRef(null);
@@ -855,6 +852,8 @@ export function buildSidebarItems({ currentRole, hotelId, dashboardPath }) {
       roles: ["admin", "staff"],
       children: [
         {
+          // Its "Cancellation Charges" button (next to "Resolved") changes
+          // a cancelled hotel booking's charge after a negotiated refund.
           code: "fin_refund_review",
           label: "Refund Review",
           to: "/finance/refund-review",
@@ -866,15 +865,6 @@ export function buildSidebarItems({ currentRole, hotelId, dashboardPath }) {
           code: "fin_card_payments",
           label: "Card Payments",
           to: "/finance/card-payments",
-        },
-        {
-          // Change a cancelled hotel booking's cancellation charge after a
-          // negotiated refund; the difference is refunded to the agent's
-          // credit and shows on the Ledger. Seeded as
-          // fin_cancellation_charges in the backend's MenuItemSeeder.
-          code: "fin_cancellation_charges",
-          label: "Cancellation Charges",
-          to: "/finance/cancellation-charges",
         },
       ],
     },
