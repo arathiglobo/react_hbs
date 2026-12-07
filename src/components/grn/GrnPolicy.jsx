@@ -6,7 +6,7 @@ import {
   isDeadlinePassed,
   parseSupplierDate,
 } from "../../utils/rateDeadline";
-import { withoutSupplierName } from "../../utils/supplierDisplay";
+import { hideSupplierName } from "../../utils/supplierDisplay";
 import {
   REFUND_FLEXIBLE,
   REFUND_NON_REFUNDABLE,
@@ -416,7 +416,7 @@ export const GrnChangeNoticeModal = ({
         <div className="alert alert-warning py-2 small mb-3" role="alert">
           {intro || (
             <>
-              {withoutSupplierName("GRN re-verified this rate and reports a change since your search.")}{" "}
+              {hideSupplierName("GRN re-verified this rate and reports a change since your search.")}{" "}
               Please review the updated terms below. The booking will use the <strong>new</strong>{" "}
               price and policy.
             </>

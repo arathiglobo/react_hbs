@@ -5,7 +5,7 @@ import React, {
   forwardRef,
   useImperativeHandle,
 } from "react";
-import { Row, Col, Form, Modal, Button, Table } from "react-bootstrap";
+import { Row, Col, Form, Modal, Button, Table, Alert } from "react-bootstrap";
 import axiosInstance from "../../../../components/AxiosInstance";
 import { blockSupplierBooking } from "../../../../utils/supplierBookingAccess";
 import { toast } from "react-hot-toast";
@@ -39,6 +39,7 @@ import {
   FaCreditCard,
   FaHotel,
   FaMoon,
+  FaBed,
 } from "react-icons/fa";
 
 // Payment mode options — mirrors the PAYMENT_MODES list in PackageBooking.jsx
@@ -138,6 +139,10 @@ const PaxInformation = forwardRef(({
   // forwarded to /book so the backend stamps "{parent}/{n}" — e.g.
   // amending GPKG-4 yields GPKG-4/1. Mirrors Hotel ADD NEW ITEM.
   parentBookingCode,
+  // Told true when the agent has too little credit AND "Allow Payment
+  // Gateway" is off, so PackageCheckout can disable its Confirm button
+  // (HotelBookingPage disables Confirm Booking in the same case).
+  onNoPaymentPathChange,
 }, ref) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -163,7 +168,8 @@ const PaxInformation = forwardRef(({
   const [showGatewayModal, setShowGatewayModal] = useState(false);
   const [selectedGateway, setSelectedGateway] = useState("");
   const [insufficientAmount, setInsufficientAmount] = useState(0);
-  const [agentCardPaymentEnabled, setAgentCardPaymentEnabled] = useState(false);
+  // The agent's "Allow Payment Gateway" (Agent View). null while it loads.
+  const [agentCardPaymentEnabled, setAgentCardPaymentEnabled] = useState(null);
   // Backend switch package.payment.card-via-gateway: "Card" always pays
   // through the gateway. Off by default (Card then behaves as before).
   const cardViaGateway = !!useFeatureFlag("packageCardViaGateway");
@@ -184,6 +190,8 @@ const PaxInformation = forwardRef(({
       return;
     }
     let cancelled = false;
+    setAgentAvailableBalance(null);
+    setAgentCardPaymentEnabled(null);
     axiosInstance
       .get(`/api/agent-credit-limit/agent/${aId}`)
       .then((res) => {
@@ -194,8 +202,17 @@ const PaxInformation = forwardRef(({
             null,
         );
       })
-      .catch(() => {
-        if (!cancelled) setAgentAvailableBalance(null);
+      .catch((err) => {
+        if (cancelled) return;
+        // "Credit limit not found for agent ID …" = the agent has no credit
+        // account at all, so no credit to spend (the server's credit check
+        // says "insufficient" for it too). The agent module answers it as a
+        // 500 with that message. Any other error leaves the balance unknown.
+        const status = err?.response?.status;
+        const message = String(err?.response?.data?.message || "");
+        const noCreditAccount =
+          status === 404 || /credit limit not found/i.test(message);
+        setAgentAvailableBalance(noCreditAccount ? 0 : null);
       });
     axiosInstance
       .get(`/api/agent/${aId}`)
@@ -223,6 +240,66 @@ const PaxInformation = forwardRef(({
       hasHydratedTD.current = true;
     }
   }, [bookingData?.tourismDirham]);
+
+  // ── Mode of payment options (same three cases as HotelBookingPage) ────
+  //   1. Credit covers the payable total          → Credit Limit only
+  //   2. Short of credit + Allow Payment Gateway  → Card only (pays through
+  //      CC Avenue: the "Online Payment Required" / "Select Payment
+  //      Gateway" pop-ups on Confirm)
+  //   3. Short of credit, gateway not allowed     → no option; the booking
+  //      is blocked (red banner, Confirm disabled)
+  // "Allow Payment Gateway" is the agent's cardPaymentEnabled, set on Agent
+  // View. Payable = package total + Tourism Dirham, the same figure Order
+  // Summary shows and the Confirm-time credit check uses. While the balance
+  // or the switch is still loading (or the balance could not be read), and
+  // on an amendment (which charges nothing), both modes stay listed as
+  // before; Confirm still runs the server's credit check.
+  const checkoutPayable =
+    Number(totalPrice || 0) +
+    (tourismDirham !== "" && !isNaN(Number(tourismDirham))
+      ? Number(tourismDirham)
+      : 0);
+  const hasSufficientCredit =
+    agentAvailableBalance == null
+      ? null
+      : Number(agentAvailableBalance) >= checkoutPayable;
+  const paymentRuleApplies =
+    !editingBookingId &&
+    hasSufficientCredit !== null &&
+    (hasSufficientCredit === true || agentCardPaymentEnabled !== null);
+  const noPaymentPathAvailable =
+    paymentRuleApplies &&
+    hasSufficientCredit === false &&
+    agentCardPaymentEnabled === false;
+  const paymentModeOptions = !paymentRuleApplies
+    ? PAYMENT_MODES
+    : PAYMENT_MODES.filter((m) =>
+        hasSufficientCredit
+          ? m.value === "CREDIT"
+          : agentCardPaymentEnabled && m.value === "CARD",
+      );
+
+  // Keep the picked mode valid for the options on offer — when only one is
+  // left it is selected for the operator (HotelBookingPage does the same).
+  const pickedPaymentMode = bookingData?.programme?.modeOfPayment || "";
+  const onlyPaymentMode =
+    paymentRuleApplies && paymentModeOptions.length === 1
+      ? paymentModeOptions[0].value
+      : null;
+  useEffect(() => {
+    if (!onlyPaymentMode || pickedPaymentMode === onlyPaymentMode) return;
+    updateData((prev) => ({
+      ...prev,
+      programme: { ...prev.programme, modeOfPayment: onlyPaymentMode },
+    }));
+  }, [onlyPaymentMode, pickedPaymentMode, updateData]);
+
+  // Let PackageCheckout disable its Confirm button in case 3.
+  useEffect(() => {
+    if (typeof onNoPaymentPathChange === "function") {
+      onNoPaymentPathChange(noPaymentPathAvailable);
+    }
+  }, [noPaymentPathAvailable, onNoPaymentPathChange]);
 
   // Client location snapshot for the Booking History audit trail, resolved
   // once on this step and sent on the /book payload. Location comes from
@@ -646,6 +723,10 @@ const PaxInformation = forwardRef(({
           hotels: (bookingData.selections.selectedHotels || []).map((h) => ({
             hotelId: h.hotelId,
             hotelName: h.hotelName,
+            // Room type the hotel was picked with on the Hotels step; saved
+            // on the booking and printed on the voucher, invoice and emails.
+            roomTypeId: h.roomTypeId ?? null,
+            roomTypeName: String(h.roomTypeName || "").trim() || null,
             selectedRate: h.totalRateWithMarkup,
             currency: h.currencyCode || "AED",
             ...supplierPayloadFields(h),
@@ -881,6 +962,14 @@ const PaxInformation = forwardRef(({
   // → require bookingConfirmation → open the Terms & Conditions modal that
   // ultimately fires handleSubmitBooking).
   const triggerConfirmClick = () => {
+    // Case 3 above (no credit, gateway not allowed): stop before anything
+    // else, same as HotelBookingPage's Confirm Booking.
+    if (noPaymentPathAvailable) {
+      toast.error(
+        "Booking cannot be completed — no payment method available for this agent.",
+      );
+      return;
+    }
     if (!validatePaxData()) return;
     if (!bookingData?.programme?.modeOfPayment) {
       toast.error("Please select a mode of payment.");
@@ -1231,36 +1320,61 @@ const PaxInformation = forwardRef(({
           spec. Reads / writes bookingData.programme.modeOfPayment through
           the same updateData(prev => …) channel the Notes field uses, so
           the /book payload and the existing "no payment mode" gate at the
-          Confirm-booking step (see line ~806 below) keep working unchanged. */}
+          Confirm-booking step (see line ~806 below) keep working unchanged.
+          The options follow the selected agent's credit and "Allow Payment
+          Gateway" (paymentModeOptions above), as on HotelBookingPage. */}
       <Row className="g-3 mb-2">
-        <Col md={6}>
+        <Col md={noPaymentPathAvailable ? 12 : 6}>
           <Form.Group>
             <Form.Label className="booking-field-label">
               <FaCreditCard className="me-2 text-primary" />
               Mode of payment <span className="text-danger">*</span>
             </Form.Label>
-            <Form.Select
-              aria-label="Mode of payment"
-              value={bookingData?.programme?.modeOfPayment || ""}
-              disabled={isViewMode}
-              onChange={(e) => {
-                const val = e.target.value;
-                updateData((prev) => ({
-                  ...prev,
-                  programme: {
-                    ...prev.programme,
-                    modeOfPayment: val,
-                  },
-                }));
-              }}
-            >
-              <option value="">Select payment mode</option>
-              {PAYMENT_MODES.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </Form.Select>
+            {noPaymentPathAvailable ? (
+              <Alert variant="danger" className="mb-0">
+                You do not have sufficient credit limit, and online card
+                payment is not enabled for your account. Therefore, this
+                booking cannot be completed. Please contact your account
+                manager or administrator to enable a payment method.
+              </Alert>
+            ) : (
+              <>
+                <Form.Select
+                  aria-label="Mode of payment"
+                  value={bookingData?.programme?.modeOfPayment || ""}
+                  disabled={isViewMode}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    updateData((prev) => ({
+                      ...prev,
+                      programme: {
+                        ...prev.programme,
+                        modeOfPayment: val,
+                      },
+                    }));
+                  }}
+                >
+                  {paymentModeOptions.length > 1 && (
+                    <option value="">Select payment mode</option>
+                  )}
+                  {paymentModeOptions.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </Form.Select>
+                {paymentRuleApplies &&
+                  hasSufficientCredit === false &&
+                  agentCardPaymentEnabled && (
+                    <div className="text-danger small mt-2 fw-semibold">
+                      {bookingData?.programme?.bookingConfirmation ===
+                      "Book Now & Voucher later"
+                        ? "Insufficient credit. Pay with credit card before time limit and reconfirm."
+                        : "Insufficient credit. Pay with credit card (CC Avenue) when you confirm."}
+                    </div>
+                  )}
+              </>
+            )}
           </Form.Group>
         </Col>
       </Row>
@@ -1586,6 +1700,12 @@ const PaxInformation = forwardRef(({
                         className="text-muted d-flex flex-wrap"
                         style={{ fontSize: "0.78rem", gap: "10px" }}
                       >
+                        {selectedHotel.roomTypeName && (
+                          <span className="d-inline-flex align-items-center">
+                            <FaBed className="me-1" />
+                            Room: {selectedHotel.roomTypeName}
+                          </span>
+                        )}
                         {selectedHotel.stateName && (
                           <span className="d-inline-flex align-items-center">
                             <FaMapMarkerAlt className="me-1" />

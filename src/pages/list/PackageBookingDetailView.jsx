@@ -700,6 +700,22 @@ export default function PackageBookingDetailView() {
     );
   };
 
+  // Back to the previous page, but only when that page is one of ours. When
+  // this page was opened by CC Avenue's redirect after a payment, the entry
+  // behind it is CC Avenue's payment page (reached by a form POST), and going
+  // back there shows Chrome's "Confirm Form Resubmission". React Router
+  // numbers history entries from 0 on each page load (history.state.idx, kept
+  // by the replace that strips ?ccavenueOrderId=), so 0 means no page of ours
+  // is behind this one: open the package booking list instead.
+  const goBackSafely = () => {
+    const idx = window.history.state?.idx;
+    if (typeof idx === "number" && idx > 0) {
+      navigate(-1);
+    } else {
+      navigate("/booking-details/package-booking-list", { replace: true });
+    }
+  };
+
   // ── Cancel handlers ─────────────────────────────────────────────────
   // Sends the resolved client location alongside the cancel request so the
   // backend can stamp cancelled_booking_location / cancelled_ip_address —
@@ -739,7 +755,7 @@ export default function PackageBookingDetailView() {
         );
         setShowCancelModal(false);
         resetCancelForm();
-        navigate(-1);
+        goBackSafely();
       } else {
         toast.error(response.data?.message || "Failed to cancel booking");
       }
@@ -1607,7 +1623,7 @@ export default function PackageBookingDetailView() {
             <div className="mb-3 d-flex align-items-center flex-wrap gap-2">
               <button
                 style={{ ...BUTTON_STYLE, backgroundColor: "#555" }}
-                onClick={() => navigate(-1)}
+                onClick={goBackSafely}
               >
                 ← Back
               </button>
@@ -1758,6 +1774,114 @@ export default function PackageBookingDetailView() {
                               : "No"
                           }
                         />
+                        {/* Payable to Supplier / Invoice Amount / Markup
+                            Adjusted — the same three rows as the hotel
+                            Booking Details page (BookingDetailedView.jsx), so
+                            the back-office team can check the supplier
+                            payable, the invoice amount and the markup against
+                            each other. Admin / super-admin only, like there;
+                            the backend also leaves markupBreakdown out for
+                            agent logins. Figures come from
+                            bookingDetails.markupBreakdown (backend
+                            PackageMarkupBreakdownBuilder), in AED and without
+                            Tourism Dirham:
+                              • Payable to Supplier — supplierPayableAmount,
+                                the package's price before the agent's markup
+                                (package / hotel rate + meal plan), saved when
+                                the booking was made. Hidden when it is not
+                                known (older bookings, live supplier hotels) so
+                                a "-" never reads as zero cost.
+                              • Invoice Amount — markupAdjustedAmount, the
+                                payable with the markup below applied the way
+                                package pricing applies it; else the stored
+                                selling total. Tourism Dirham, a tax passed on
+                                as it is, is added on top and named, so the
+                                figure matches what the invoice bills. A
+                                cancelled booking may be invoiced less, so it
+                                says "before cancellation".
+                              • Markup Adjusted — the booking agent's markup
+                                setting: "5%" for a percentage, the amount for
+                                a fixed one, "0%" when the agent has none, "-"
+                                when the backend did not send it. */}
+                        {canSeeSupplierNames() &&
+                          (() => {
+                            const mb = bookingDetails.markupBreakdown || null;
+                            const aed = (n) =>
+                              `AED ${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                            const tourismDirham =
+                              Number(bookingDetails.tourismDirham) > 0
+                                ? Number(bookingDetails.tourismDirham)
+                                : 0;
+                            const payableAmt = Number(mb?.supplierPayableAmount);
+                            const hasPayable =
+                              mb?.supplierPayableAmount != null &&
+                              Number.isFinite(payableAmt) &&
+                              payableAmt > 0;
+                            const adjustedAmt = Number(mb?.markupAdjustedAmount);
+                            const breakdownInvoice =
+                              mb?.markupAdjustedAmount != null &&
+                              Number.isFinite(adjustedAmt) &&
+                              adjustedAmt > 0
+                                ? adjustedAmt
+                                : mb?.invoiceAmount != null
+                                  ? Number(mb.invoiceAmount)
+                                  : null;
+                            // The breakdown's figures leave Tourism Dirham out;
+                            // totalPrice (the fallback) already includes it.
+                            const tdAdded =
+                              breakdownInvoice != null &&
+                              Number.isFinite(breakdownInvoice) &&
+                              tourismDirham > 0;
+                            const invoiceAmt =
+                              breakdownInvoice != null &&
+                              Number.isFinite(breakdownInvoice)
+                                ? breakdownInvoice + tourismDirham
+                                : Number(bookingDetails.totalPrice);
+                            const hasInvoice =
+                              Number.isFinite(invoiceAmt) && invoiceAmt > 0;
+                            const markupValue = Number(mb?.markupValue);
+                            let markupLabel = "-";
+                            if (mb && !mb.markupConfigured) {
+                              markupLabel = "0%";
+                            } else if (
+                              mb &&
+                              mb.markupValue != null &&
+                              Number.isFinite(markupValue)
+                            ) {
+                              markupLabel =
+                                String(mb.markupType).toUpperCase() === "AMOUNT"
+                                  ? aed(markupValue)
+                                  : `${Number(markupValue.toFixed(2))}%`;
+                            }
+                            return (
+                              <>
+                                {hasPayable && (
+                                  <InfoRow
+                                    label="Payable to Supplier"
+                                    value={aed(payableAmt)}
+                                  />
+                                )}
+                                {hasInvoice && (
+                                  <InfoRow
+                                    label="Invoice Amount"
+                                    value={`${aed(invoiceAmt)}${
+                                      tdAdded
+                                        ? ` (incl. Tourism Dirham ${aed(tourismDirham)})`
+                                        : ""
+                                    }${
+                                      derivedStatus === "Cancelled"
+                                        ? " (before cancellation)"
+                                        : ""
+                                    }`}
+                                  />
+                                )}
+                                <InfoRow
+                                  label="Markup Adjusted"
+                                  value={markupLabel}
+                                />
+                              </>
+                            );
+                          })()}
                         <InfoRow
                           label="Agent Reference"
                           value={
@@ -1889,6 +2013,7 @@ export default function PackageBookingDetailView() {
                         <thead style={{ backgroundColor: "#f8f8f8" }}>
                           <tr>
                             <th>Hotel</th>
+                            <th>Room Type</th>
                             <th style={{ width: 110 }}>Hotel ID</th>
                             {!hidePriceParts && (
                               <th
@@ -1913,6 +2038,9 @@ export default function PackageBookingDetailView() {
                                     <SupplierHotelNote hotel={hotel} />
                                   )}
                                 </td>
+                                {/* Room type saved with the booking; "—" on
+                                    bookings made before it was saved. */}
+                                <td>{hotel.roomTypeName || "—"}</td>
                                 <td>
                                   {hotel.supplier
                                     ? canSeeSupplierNames()

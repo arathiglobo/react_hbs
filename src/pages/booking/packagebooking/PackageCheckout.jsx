@@ -19,6 +19,7 @@ import {
   FaMapMarkerAlt,
   FaMoon,
   FaUtensils,
+  FaBed,
 } from "react-icons/fa";
 import PaxInformation from "./tabs/PaxInformation";
 import {
@@ -282,6 +283,10 @@ const PackageCheckout = () => {
   // bookingConfirmation → open the Terms & Conditions modal that ultimately
   // fires handleSubmitBooking.
   const paxInfoRef = useRef(null);
+  // True when the selected agent is short of credit and "Allow Payment
+  // Gateway" is off (reported by PaxInformation) — Confirm is disabled then,
+  // as HotelBookingPage disables Confirm Booking.
+  const [noPaymentPath, setNoPaymentPath] = useState(false);
 
   // Keep localStorage in sync with bookingData mutations so a refresh
   // preserves whatever the operator has typed / selected on this page.
@@ -546,6 +551,7 @@ const PackageCheckout = () => {
                       totalPrice={totalPrice}
                       editingBookingId={editingBookingId}
                       parentBookingCode={parentBookingCode}
+                      onNoPaymentPathChange={setNoPaymentPath}
                     />
                   </div>
                 </div>
@@ -607,6 +613,14 @@ const PackageCheckout = () => {
                               <div className="pkg-checkout-selected-hotel-name">
                                 {selectedHotel.hotelName || "Selected hotel"}
                               </div>
+                              {/* Room type the hotel was picked with on the
+                                  Hotels step (from Package Rates). */}
+                              {selectedHotel.roomTypeName && (
+                                <div className="pkg-checkout-selected-hotel-meta">
+                                  <FaBed className="me-1" />
+                                  Room: {selectedHotel.roomTypeName}
+                                </div>
+                              )}
                               {selectedHotel.stateName && (
                                 <div className="pkg-checkout-selected-hotel-meta">
                                   <FaMapMarkerAlt className="me-1" />
@@ -800,6 +814,12 @@ const PackageCheckout = () => {
                     type="button"
                     className="btn-nav-next sidebar-confirm-btn"
                     onClick={() => paxInfoRef.current?.triggerConfirmClick()}
+                    disabled={noPaymentPath}
+                    title={
+                      noPaymentPath
+                        ? "Booking cannot be completed — no payment method available for this agent."
+                        : undefined
+                    }
                   >
                     {editingBookingId ? "Save amendment →" : "Confirm booking →"}
                   </button>

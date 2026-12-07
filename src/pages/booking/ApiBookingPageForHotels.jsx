@@ -38,8 +38,8 @@ import {
 } from "../../components/grn/GrnPolicy";
 import {
   displayHotelName,
+  hideSupplierName,
   supplierText,
-  withoutSupplierName,
 } from "../../utils/supplierDisplay";
 import {
   RateDeadlinePill,
@@ -725,7 +725,7 @@ const ApiBookingPageForHotels = () => {
           bookingResponse.bookingId != 0;
         if (isSuccess) {
           toast.success(
-            withoutSupplierName(bookingResponse.message) ||
+            hideSupplierName(bookingResponse.message) ||
               "Booking created after payment.",
           );
           setShowConfirmModal(false);
@@ -739,7 +739,7 @@ const ApiBookingPageForHotels = () => {
         } else {
           const beMsg = (bookingResponse && bookingResponse.message) || null;
           toast.error(
-            withoutSupplierName(beMsg) ||
+            hideSupplierName(beMsg) ||
               "Payment succeeded but booking could not be created. Please contact support with your payment reference.",
           );
         }
@@ -748,7 +748,7 @@ const ApiBookingPageForHotels = () => {
           err?.response?.data?.message || err?.response?.data?.error || null;
         console.error("Post-payment finalize failed:", err);
         toast.error(
-          withoutSupplierName(beMsg) ||
+          hideSupplierName(beMsg) ||
             "Payment succeeded but booking could not be created. Please contact support with your payment reference.",
         );
       } finally {
@@ -914,15 +914,10 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
     if (requiresPan()) {
       const trimmed = (panCardNo || "").trim().toUpperCase();
       if (!trimmed) {
+        // Shown in the error toast as well: no supplier name for any login.
         errors.panCardNo = requiresAtharvaPan()
-          ? supplierText(
-              "PAN Card No is required (Indian primary guest booking with Atharva).",
-              "PAN Card No is required (Indian primary guest).",
-            )
-          : supplierText(
-              "PAN Card No is required (this GRN rate mandates PAN on the holder).",
-              "PAN Card No is required (this rate mandates PAN on the holder).",
-            );
+          ? "PAN Card No is required (Indian primary guest)."
+          : "PAN Card No is required (this rate mandates PAN on the holder).";
         hasErrors = true;
       } else if (trimmed.length !== 10) {
         errors.panCardNo = "PAN must be 10 characters.";
@@ -1020,10 +1015,7 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
       const uniqueHKeys = [...new Set(hKeys)];
       if (uniqueHKeys.length > 1) {
         toast.error(
-          supplierText(
-            "Atharva multi-room bookings require all rooms to be selected from the same rate group. Please go back and reselect rates that appear under the same vendor.",
-            "Multi-room bookings on this rate require all rooms to be selected from the same rate group. Please go back and reselect rates that appear under the same vendor.",
-          ),
+          "Multi-room bookings on this rate require all rooms to be selected from the same rate group. Please go back and reselect rates that appear under the same vendor.",
         );
         return false;
       }
@@ -1096,11 +1088,8 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
       const data = resp?.data;
       if (!data || data.success === false) {
         toast.error(
-          withoutSupplierName(data?.message) ||
-            supplierText(
-              "Atharva prebook failed — rate may no longer be available. Please repeat the search.",
-              "Prebook failed — rate may no longer be available. Please repeat the search.",
-            ),
+          hideSupplierName(data?.message) ||
+            "Prebook failed — rate may no longer be available. Please repeat the search.",
         );
         return false;
       }
@@ -1149,8 +1138,8 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
         err?.response?.data?.message ||
         err?.response?.data?.error ||
         err?.message ||
-        supplierText("Atharva prebook request failed", "Prebook request failed");
-      toast.error(withoutSupplierName(backendMsg));
+        "Prebook request failed";
+      toast.error(hideSupplierName(backendMsg));
       return false;
     } finally {
       // Always release the in-flight flag — whether the prebook
@@ -1609,7 +1598,7 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
         bookingResponse?.bookingId != 0;
 
       if (bookingResponse && isSuccess) {
-        toast.success(withoutSupplierName(bookingResponse.message));
+        toast.success(hideSupplierName(bookingResponse.message));
         // Clear the cached booking payload so a browser-back or stale tab
         // can't resubmit the already-consumed Atharva tokenId / hKey /
         // per-room rateKey — those are single-use at the supplier and
@@ -1644,7 +1633,7 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
         // supplier. Show a dedicated modal (not a toast) so the operator
         // has to acknowledge before continuing, and doesn't retry blindly.
         setDuplicateMessage(
-          withoutSupplierName(bookingResponse?.message) ||
+          hideSupplierName(bookingResponse?.message) ||
             "Duplicate booking detected. This exact booking was already made. Please check your recent bookings before retrying.",
         );
         setShowDuplicateModal(true);
@@ -1656,7 +1645,7 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
           bookingResponse?.message ||
           bookingResponse?.error ||
           "Booking submission failed. Please try again.";
-        toast.error(withoutSupplierName(detail));
+        toast.error(hideSupplierName(detail));
       }
     } catch (err) {
       console.error("Error in booking confirmation:", err);
@@ -1665,7 +1654,7 @@ const requiresPan = () => requiresAtharvaPan() || requiresGrnPan();
         err?.response?.data?.error ||
         err?.message ||
         "Booking submission failed. Please try again.";
-      toast.error(withoutSupplierName(detail));
+      toast.error(hideSupplierName(detail));
     } finally {
       setIsSubmitting(false);
       setShowConfirmModal(false);

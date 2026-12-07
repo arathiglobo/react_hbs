@@ -22,6 +22,7 @@ import {
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
+import RoomCountSummary from "../../components/RoomCountSummary";
 import { getPaginationItems } from "../../utils/paginationItems";
 import toast from "react-hot-toast";
 import { useFeatureFlag } from "../../config/FeatureFlagsContext";
@@ -876,9 +877,10 @@ const PackageBookingList = () => {
                                     )}
                                   </div>
                                 </td>
-                                {/* No. of Rooms — package bookings don't store a
-                                    room count or room type yet (only the hotel
-                                    name and rate), so this shows "-". */}
+                                {/* No. of Rooms — same cell as the hotel booking
+                                    list: the total ("1 Room") with the room type
+                                    beneath it ("1 × Deluxe Room"). Shows "-"
+                                    when the booking has no hotel room. */}
                                 <td
                                   style={{
                                     ...baseCellStyle,
@@ -886,7 +888,10 @@ const PackageBookingList = () => {
                                     width: COLUMN_WIDTHS.noOfRooms,
                                   }}
                                 >
-                                  <span className="text-muted">-</span>
+                                  <RoomCountSummary
+                                    total={b.totalRooms}
+                                    lines={b.roomSummary}
+                                  />
                                 </td>
                                 <td
                                   className="text-muted"
