@@ -1602,6 +1602,31 @@ export default function PackageBookingDetailView() {
         : derivedStatus;
   const statusColor = derivedStatus === "Cancelled" ? "#dc2626" : "#16a34a";
 
+  // "Supplier Name" row (admin / super-admin only) — who the package's hotel
+  // is booked with, the package counterpart of the hotel detail view's
+  // `apiId || "Inhouse"`: the live supplier hotel(s) picked at booking; else,
+  // with admin confirmation on, the supplier(s) the admin booked it with; else
+  // the package's own hotel, shown as "Inhouse".
+  const supplierNameLabel = (() => {
+    const hotelSuppliers = [
+      ...new Set(
+        (bookingDetails?.selections?.hotels || [])
+          .map((hotel) => hotel?.supplier)
+          .filter(Boolean)
+          .map((code) => supplierLabel(code)),
+      ),
+    ];
+    if (hotelSuppliers.length > 0) return hotelSuppliers.join(", ");
+    if (
+      isTracked(fulfilment) &&
+      fulfilment.supplier &&
+      fulfilment.status !== "REJECTED"
+    ) {
+      return fulfilment.supplierLabel || fulfilment.supplier;
+    }
+    return "Inhouse";
+  })();
+
   // Voucher / Invoice variant. The raw bookingStatus survives cancellation
   // (only isCancelled flips), so a cancelled-from-Confirmed booking still
   // reports "CONFIRMED" here — same rule the hotel detail view uses via
@@ -1711,6 +1736,24 @@ export default function PackageBookingDetailView() {
                         />
                       </Col>
                       <Col md={6}>
+                        {/* Agent + Supplier Name — the same two rows as the
+                            hotel Booking Details page (BookingDetailedView.jsx),
+                            first in this column. Agent is the booking agent's
+                            company name, or the sub-agent / sub-user who made
+                            the booking (backend agentName); shown to every
+                            login, like there. Supplier Name is admin /
+                            super-admin only so agents never learn the supplier
+                            (see supplierNameLabel above). */}
+                        <InfoRow
+                          label="Agent"
+                          value={bookingDetails.agentName}
+                        />
+                        {canSeeSupplierNames() && (
+                          <InfoRow
+                            label="Supplier Name"
+                            value={String(supplierNameLabel).toUpperCase()}
+                          />
+                        )}
                         <InfoRow
                           label="Arrive Country"
                           value={packageView?.arriveCountryName}
