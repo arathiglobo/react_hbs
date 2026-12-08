@@ -7,7 +7,6 @@ import {
   Form,
   Pagination,
   Spinner,
-  FormControl,
   Modal,
 } from "react-bootstrap";
 import Sidebar from "../components/Sidebar";
@@ -17,7 +16,7 @@ import AgentSelect from "../components/AgentSelect";
 import AgentCreditBalance from "../components/AgentCreditBalance";
 import axiosInstance from "../components/AxiosInstance";
 import { logAgentSearch } from "../utils/agentSearchLog";
-import { isAgentLogin } from "../utils/supplierDisplay";
+import { isAdminLogin, isAgentLogin } from "../utils/supplierDisplay";
 import { isSupplierLogin } from "../utils/supplierBookingAccess";
 import HotelSearchProgressBar from "../components/HotelSearchProgressBar";
 import {
@@ -805,7 +804,7 @@ export default function HotelSearch({
   // Seeded from `force24Hour` so the dedicated 24-hour route ships in
   // 24-hour mode from first render (no flicker). The normal route keeps
   // this false and the entire 24-hour code path stays dormant.
-  const [is24HourCheckin, setIs24HourCheckin] = useState(force24Hour);
+  const [is24HourCheckin] = useState(force24Hour);
   const [checkInTime24, setCheckInTime24] = useState("14:00");
   const [checkOutTime24, setCheckOutTime24] = useState("14:00"); // +24h default
   // The check-in date and time of the last search pressed, which the 24-hour
@@ -1155,6 +1154,7 @@ export default function HotelSearch({
         clearError("nights");
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkIn, checkOut]);
 
   const handleNightsChange = (value) => {
@@ -1420,6 +1420,7 @@ export default function HotelSearch({
       getHotelFeatureLabels(h).forEach((label) => set.add(label));
     });
     return canonical.filter((l) => set.has(l));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredResults, visibleFeatureFlagsMap]);
 
   const effectiveTotalPages = useMemo(
@@ -1577,6 +1578,7 @@ export default function HotelSearch({
     // ready like the Agent and Nationality lists. Normal /new-booking/hotel
     // route only — the 24-hour and religious routes still load on menu open.
     if (!force24Hour && !religiousMode) loadPopularDestinations();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Maps /api/currency rows to react-select options. Only active rows with a
@@ -1638,6 +1640,7 @@ export default function HotelSearch({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Fetch the picked agent's own sub-users so the "Booking Done On
@@ -1745,6 +1748,7 @@ export default function HotelSearch({
     if (hasSearchResult && resultsRef.current) {
       resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [starRating, hotelType, channelType, sortBy, refundPolicyParam,
       minPriceParam, maxPriceParam, availableDeals]);
 
@@ -2372,6 +2376,7 @@ export default function HotelSearch({
       .finally(() => {
         if (!quiet) setIsLoading(false);
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     pageIndex,
     sortBy,
@@ -3050,6 +3055,7 @@ export default function HotelSearch({
               progress={searchProgress}
               hotelsSoFar={totalElements}
               isLoading={isLoading}
+              showCounts={isAdminLogin()}
             />
           </div>
 
@@ -3601,7 +3607,9 @@ export default function HotelSearch({
                     )}
 
                     {/* Search has finished but not every supplier answered. The
-                        supplier names here come only from an admin's reply. */}
+                        supplier names here come only from an admin's reply.
+                        Shown to Admin / Super Admin only — other logins never
+                        see how many suppliers did not answer. */}
                     {pollStatus === "TIMEOUT" ? (
                       <div className="small text-muted mb-3" role="status">
                         Could not reach the server to finish this search.
@@ -3609,6 +3617,7 @@ export default function HotelSearch({
                       </div>
                     ) : (
                       pollStatus === "COMPLETED" &&
+                      isAdminLogin() &&
                       incompleteSearchNotice(searchProgress) && (
                         <div
                           className="small text-muted mb-3"
