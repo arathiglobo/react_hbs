@@ -166,3 +166,18 @@
     font-size: 22px !important;
   }
 }
+
+/* ── Booking Details filters (2026-12-08): one label / input size for the
+      page's own fields and the shared Agent / Supplier / City filters that
+      sit in the same block. ── */
+.hbl-modern .abl-booking-filters .form-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #212529;
+  margin-bottom: 0.3rem;
+}
+.hbl-modern .abl-booking-filters .form-control,
+.hbl-modern .abl-booking-filters .form-select,
+.hbl-modern .abl-booking-filters .form-check-label {
+  font-size: 0.85rem;
+}
