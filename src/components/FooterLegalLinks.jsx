@@ -128,6 +128,7 @@ export const CONTACT_BLOCKS = [
   {
     title: "Bank Details",
     rows: [
+      { label: "Company Name", value: "Desert Beds LLC" },
       { label: "Bank", value: "Mashreq Neo Biz" },
       { label: "Account Number", value: "019102175819" },
       { label: "IBAN", value: "AE430330000019102175819" },
