@@ -1333,7 +1333,7 @@ const BookHotelCard = ({
           Book Hotel
           {summary && <StatusBadge status={summary.status} label={summary.label} variants={LINE_VARIANTS} />}
         </button>
-        {/* Status / Reject booking, then the open-close arrow at the far right. */}
+        {/* Status, then the open-close arrow at the far right. */}
         <span className="d-flex align-items-center gap-2 ms-auto">
           {headerExtra}
           <button
@@ -2255,8 +2255,9 @@ export const ServiceFulfilmentSections = ({
     (l) => l.serviceType === "ARRIVAL_TRANSFER" || l.serviceType === "DEPARTURE_TRANSFER",
   );
 
-  // The booking's overall status and the whole-booking Reject sit on the
-  // Book Hotel card (the first of the three).
+  // The booking's overall status sits on the Book Hotel card (the first of
+  // the three). The whole-booking "Reject booking" button was removed from
+  // this heading at the client's request.
   const hotelHeaderExtra = data ? (
     <span className="d-flex align-items-center gap-2">
       {tracked && data.totalCount > 0 && (
@@ -2267,16 +2268,6 @@ export const ServiceFulfilmentSections = ({
           } services confirmed`}
           variants={OVERALL_VARIANTS}
         />
-      )}
-      {admin && data.canReject && (
-        <Button
-          size="sm"
-          variant="outline-danger"
-          style={{ fontSize: "0.75rem", padding: "1px 8px" }}
-          onClick={() => setShowReject(true)}
-        >
-          Reject booking
-        </Button>
       )}
     </span>
   ) : null;
@@ -2399,7 +2390,7 @@ export const ServiceFulfilmentSections = ({
 
     return (
       <>
-        {/* The booking's status and Reject booking go into the card's heading. */}
+        {/* The booking's status goes into the card's heading. */}
         {headerTarget && hotelHeaderExtra && createPortal(hotelHeaderExtra, headerTarget)}
         <div className="border-top mt-2 pt-2">
           {!data && (

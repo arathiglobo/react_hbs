@@ -43,7 +43,7 @@ import {
   isSupplierDayStayHotel,
   dayStayCheckOutDate,
 } from "../../../utils/dayStayApiHotels";
-import { isAgentLogin } from "../../../utils/supplierDisplay";
+import { isAdminLogin, isAgentLogin } from "../../../utils/supplierDisplay";
 import { isSupplierLogin } from "../../../utils/supplierBookingAccess";
 import "../../../styles/HotelSearch.css";
 
@@ -1671,6 +1671,7 @@ export default function DayStaySearch() {
               progress={searchProgress}
               hotelsSoFar={hotelsSoFar}
               isLoading={isLoading}
+              showCounts={isAdminLogin()}
             />
           </div>
 

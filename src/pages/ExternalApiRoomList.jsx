@@ -38,7 +38,7 @@ import axiosInstance from "../components/AxiosInstance";
 import { SUPPLIER_SEARCH_TIMEOUT_MS } from "../config/apiTimeouts";
 import toast from "react-hot-toast";
 import { formatFlexibleDate } from "../utils/dateUtils";
-import { isAdminLogin, isAgentLogin, stripSupplierSuffix, supplierCodeForBlock, supplierDisplayName, withoutSupplierName } from "../utils/supplierDisplay";
+import { hideSupplierName, isAdminLogin, isAgentLogin, stripSupplierSuffix, supplierCodeForBlock, supplierDisplayName, withoutSupplierName } from "../utils/supplierDisplay";
 import {
   isAtharvaV2,
   fitsSlot as atharvaV2FitsSlot,
@@ -236,8 +236,9 @@ const ROOM_LIST_PREFETCH_KEY = "roomListPrefetch";
 const INHOUSE_BOOKING_PAGE_ROUTE = "/hotel-booking-page";
 
 // Every pop-up on this page. Its text can name a supplier: this page's own
-// per-supplier wording, or what a prebook or recheck endpoint answered.
-const alert = (message) => window.alert(withoutSupplierName(message));
+// per-supplier wording, or what a prebook or recheck endpoint answered. The
+// name is hidden for every login, admins included (client request).
+const alert = (message) => window.alert(hideSupplierName(message));
 
 const isInhouseResponseBlock = (h) =>
   String(h?.apiType || "").trim().toUpperCase() === "INHOUSE" ||
@@ -293,12 +294,15 @@ const combineSameRooms = (categories) => {
 
 /**
  * One line above the room types while a mapped hotel's suppliers are still
- * answering. Afterwards staff (never agents) see which supplier was left out
- * because it timed out or failed.
+ * answering (Admin / Super Admin only: `showCounts`). Afterwards staff (never
+ * agents) see which supplier was left out because it timed out or failed.
  */
-function SupplierProgressNote({ progress, showNames }) {
+function SupplierProgressNote({ progress, showNames, showCounts }) {
   if (!progress || (progress.expected || 0) < 2) return null;
   if (!progress.done) {
+    // "Checking N more suppliers" is for Admin / Super Admin only; other
+    // logins never see how many suppliers are still being asked.
+    if (!showCounts) return null;
     const pending = Math.max(0, progress.expected - progress.answered);
     if (pending === 0) return null;
     return (
@@ -361,8 +365,8 @@ const ExternalApiRoomList = () => {
   const [supplierProgress, setSupplierProgress] = useState(null);
   const [error, setError] = useState(null);
   const [showBookingModal, setShowBookingModal] = useState(false);
-  const [hotelStaticData, setHotelStaticData] = useState(null);
-  const [searchPayload, setSearchPayload] = useState(null);
+  const [, setHotelStaticData] = useState(null);
+  const [, setSearchPayload] = useState(null);
   const [loadingRate, setLoadingRate] = useState(false);
   const [showUnavailableModal, setShowUnavailableModal] = useState(false);
   // RateHawk prebook said the picked rate is gone. RateHawk's rule: no
@@ -1337,17 +1341,6 @@ const ExternalApiRoomList = () => {
     }
   };
 
-  const getRefundStatusBadge = (refundStatus) => {
-    switch (refundStatus) {
-      case "FLEXIBLE":
-        return <Badge bg="success">Flexible</Badge>;
-      case "NON REFUNDABLE":
-        return <Badge bg="danger">Non Refundable</Badge>;
-      default:
-        return <Badge bg="secondary">{refundStatus}</Badge>;
-    }
-  };
-
   const formatPrice = (price) => {
     // Rates stay in AED; convert only for display using the carried-over
     // factor from the search page. bookingData / credit checks continue
@@ -2185,7 +2178,7 @@ const ExternalApiRoomList = () => {
       const otherHKey = otherSelected?.selectedRate?.hKey;
       if (otherHKey && otherHKey !== rate.hKey) {
         toast.error(
-          withoutSupplierName(
+          hideSupplierName(
             "Atharva multi-room bookings require every room to be selected from the SAME rate group. Please clear the other room's selection first, or pick a rate from the same vendor group.",
           ),
         );
@@ -2198,7 +2191,7 @@ const ExternalApiRoomList = () => {
     if (isAtharvaV2(currentApiId)) {
       const conflict = atharvaV2PickConflict(rate, roomIndex, selectedRooms, isMultiRoom);
       if (conflict) {
-        toast.error(withoutSupplierName(conflict));
+        toast.error(hideSupplierName(conflict));
         return;
       }
     }
@@ -3983,7 +3976,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
               </Modal.Header>
               <Modal.Body>
                 <p className="mb-0">
-                  {rateGone?.message ||
+                  {hideSupplierName(rateGone?.message) ||
                     "This rate is no longer available. Please search again and choose a new rate."}
                 </p>
               </Modal.Body>
@@ -4318,6 +4311,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
               <SupplierProgressNote
                 progress={supplierProgress}
                 showNames={!isAgentLogin()}
+                showCounts={isAdminLogin()}
               />
 
               <Row className="g-3">
@@ -5908,7 +5902,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
           )}
           {prebookError && (
             <div className="alert alert-warning py-2 mb-3" role="alert">
-              {withoutSupplierName(prebookError)}
+              {hideSupplierName(prebookError)}
             </div>
           )}
 

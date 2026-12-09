@@ -59,6 +59,17 @@ const SUPPLIER_NAME_RE =
  */
 export function withoutSupplierName(text) {
   if (typeof text !== "string" || !isAgentLogin()) return text;
+  return hideSupplierName(text);
+}
+
+/**
+ * Pop-up and error text, with the supplier name read as "Supplier" for EVERY
+ * login, admins included: the client wants no supplier named in an error
+ * pop-up. Labels and badges meant for staff keep withoutSupplierName.
+ * Not for hotel names: "Jumeirah" is also part of real hotels' names.
+ */
+export function hideSupplierName(text) {
+  if (typeof text !== "string") return text;
   return text.replace(SUPPLIER_NAME_RE, "Supplier");
 }
 

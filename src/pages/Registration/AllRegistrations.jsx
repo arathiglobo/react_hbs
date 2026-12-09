@@ -7,6 +7,7 @@ import {
   Form,
   InputGroup,
   Pagination,
+  Button,
 } from "react-bootstrap";
 import {
   FaSearch,
@@ -15,11 +16,13 @@ import {
   FaSort,
   FaSortAlphaDown,
   FaSortAlphaDownAlt,
+  FaFileExcel,
 } from "react-icons/fa";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
 import toast from "react-hot-toast";
+import { downloadXlsx } from "../../utils/xlsxFile";
 
 const PAGE_SIZE = 10;
 // Fetch limit sent to each per-type list endpoint. Big enough to cover
@@ -170,6 +173,70 @@ function joinName(first, last) {
   return parts.length ? parts.join(" ") : null;
 }
 
+// One source's list as table rows. Used by the table and by the Excel
+// download, so both hold the same rows.
+function toRows(src, data) {
+  return data.map((raw, idx) => {
+    const mapped = src.map(raw) || {};
+    return {
+      // Guarantee a unique React key even if the source's own id
+      // is missing/duplicated across types.
+      _key: `${src.key}-${mapped.id ?? idx}`,
+      ...mapped,
+    };
+  });
+}
+
+// The Excel download reads each type page by page until a short page comes
+// back, so it holds every registration even past FETCH_LIMIT. MAX_EXPORT_PAGES
+// only stops a list that never ends.
+const MAX_EXPORT_PAGES = 100;
+const EXPORT_TIMEOUT_MS = 120000;
+
+async function fetchAllOfSource(src) {
+  if (!src.params) {
+    const { data } = await axiosInstance.get(src.url, { timeout: EXPORT_TIMEOUT_MS });
+    return Array.isArray(data) ? data : [];
+  }
+  const all = [];
+  for (let page = 0; page < MAX_EXPORT_PAGES; page += 1) {
+    const { data } = await axiosInstance.get(src.url, {
+      params: { ...src.params, page },
+      timeout: EXPORT_TIMEOUT_MS,
+    });
+    const list = Array.isArray(data) ? data : [];
+    all.push(...list);
+    if (list.length < src.params.limit) break;
+  }
+  return all;
+}
+
+// Columns of the Excel download — the table's columns in the same order and
+// with the same values. Keep in step with the <thead> / <tbody> below.
+const EXPORT_COLUMNS = [
+  { header: "#", width: 6, type: "number", value: (r, index) => index + 1 },
+  { header: "Type", width: 18, value: (r) => r.type },
+  { header: "Agency Name", width: 32, value: (r) => r.companyName },
+  { header: "Contact Person", width: 26, value: (r) => r.contactPerson },
+  { header: "Designation", width: 14, value: () => "Owner" },
+  { header: "City", width: 18, value: (r) => r.city },
+  { header: "Country", width: 22, value: (r) => r.country },
+  { header: "Mobile", width: 20, value: (r) => r.mobile },
+  { header: "Email Address", width: 34, value: (r) => r.email },
+];
+
+// A missing value is an empty cell in the file (the table shows "-").
+function exportCell(v) {
+  if (typeof v === "number") return v;
+  return v == null ? "" : String(v).trim();
+}
+
+function todayIso() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 // Registration date as epoch ms, or null. The backend sends LocalDateTime
 // as an ISO string ("2026-11-16T17:42:33.135059"); the array form
 // ([y, m, d, h, mi, s, ns]) is handled too in case Jackson is set up that way.
@@ -237,6 +304,52 @@ export default function AllRegistrations() {
   const [currentPage, setCurrentPage] = useState(1);
   const [refreshTick, setRefreshTick] = useState(0);
   const [nameSort, setNameSort] = useState("default");
+  const [exporting, setExporting] = useState(false);
+
+  // Excel download: every registration of every type, read fresh from the
+  // server. The search box and the Agency Name sort are not applied — the
+  // file is always the full list, latest registration first. If any type
+  // fails to load, nothing is downloaded, so the file is never short.
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const results = await Promise.allSettled(SOURCES.map(fetchAllOfSource));
+      const failed = SOURCES.filter((_, i) => results[i].status === "rejected").map(
+        (s) => s.label,
+      );
+      if (failed.length) {
+        toast.error(
+          `Excel not downloaded — could not load: ${failed.join(", ")}. Please try again.`,
+        );
+        return;
+      }
+
+      // A row read twice across page boundaries is kept once.
+      const seen = new Set();
+      const all = results
+        .flatMap((res, i) => toRows(SOURCES[i], res.value))
+        .filter((r) => (seen.has(r._key) ? false : seen.add(r._key)));
+      all.sort(compareLatestFirst);
+
+      if (all.length === 0) {
+        toast.error("No registrations to download");
+        return;
+      }
+      downloadXlsx({
+        fileName: `all-registrations_${todayIso()}.xlsx`,
+        sheetName: "All Registrations",
+        columns: EXPORT_COLUMNS,
+        rows: all.map((r, index) => EXPORT_COLUMNS.map((col) => exportCell(col.value(r, index)))),
+      });
+      toast.success(
+        `Downloaded ${all.length} ${all.length === 1 ? "registration" : "registrations"}`,
+      );
+    } catch (err) {
+      toast.error("Could not download the registrations. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -257,15 +370,7 @@ export default function AllRegistrations() {
         const src = SOURCES[i];
         if (res.status === "fulfilled") {
           const data = Array.isArray(res.value?.data) ? res.value.data : [];
-          data.forEach((raw, idx) => {
-            const mapped = src.map(raw) || {};
-            merged.push({
-              // Guarantee a unique React key even if the source's own id
-              // is missing/duplicated across types.
-              _key: `${src.key}-${mapped.id ?? idx}`,
-              ...mapped,
-            });
-          });
+          merged.push(...toRows(src, data));
         } else {
           failedLabels.push(src.label);
         }
@@ -388,6 +493,22 @@ export default function AllRegistrations() {
               >
                 <FaSync /> Refresh
               </button> */}
+              <Button
+                variant="outline-success"
+                size="sm"
+                onClick={handleExport}
+                disabled={loading || exporting}
+                title="Download every registration as an Excel file (search is not applied)"
+                className="d-inline-flex align-items-center"
+                style={{ fontSize: "0.85rem", height: "40px", whiteSpace: "nowrap" }}
+              >
+                {exporting ? (
+                  <Spinner animation="border" size="sm" className="me-2" />
+                ) : (
+                  <FaFileExcel className="me-1" />
+                )}
+                {exporting ? "Preparing…" : "Excel"}
+              </Button>
             </div>
 
             <Card className="border mb-3 shadow-sm" style={{ borderRadius: "6px" }}>
