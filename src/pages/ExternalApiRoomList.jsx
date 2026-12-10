@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useAccordionButton } from "react-bootstrap/AccordionButton";
 import {
   Card,
@@ -89,6 +89,11 @@ import {
   repricedTerms,
 } from "../utils/refundLabel";
 import { sanitizeSupplierHtml } from "../utils/safeHtml";
+import {
+  announceLiveHotelName,
+  liveHotelNameMessage,
+  withLiveHotelName,
+} from "../utils/liveHotelNames";
 
 /**
  * Renders "Valid: <from> - <to>" for a policy validity period, or null when
@@ -1628,6 +1633,7 @@ const ExternalApiRoomList = () => {
                   answered: 0,
                   statuses: [],
                   done: false,
+                  masterHotelId: ev.masterHotelId,
                   masterHotelName: ev.masterHotelName,
                   roomMappingEnabled: ev.roomMappingEnabled === true,
                 }),
@@ -1727,6 +1733,42 @@ const ExternalApiRoomList = () => {
     // setRefundFilter is the hook's state setter and never changes, so this
     // still runs once per search.
   }, [location.state, setRefundFilter]);
+
+  // A renamed hotel: the supplier's live reply names it differently from the
+  // search results card the user came from. The server saves the live name for
+  // the next search; the room page tells the search tab still open behind this
+  // one, so its card changes now, and books under the live name, not the card's
+  // (utils/liveHotelNames, IWTX only). Null for a mapped hotel: its card and
+  // header show the group's name, not one supplier's.
+  const streamMasterHotelId = supplierProgress?.masterHotelId;
+  const streamMasterHotelName = supplierProgress?.masterHotelName;
+  const liveHotelName = useMemo(() => {
+    const blocks = roomData?.hotels;
+    if (!Array.isArray(blocks) || blocks.length === 0) return null;
+    if (roomData.masterHotelId != null || streamMasterHotelId != null || streamMasterHotelName) {
+      return null;
+    }
+    const hotelCode = String(roomData.payload?.hotelCode ?? "").trim();
+    if (!hotelCode) return null;
+    const block = blocks.find(
+      (h) => h?.hotelId != null && String(h.hotelId).trim() === hotelCode,
+    );
+    if (!block) return null;
+    return liveHotelNameMessage({
+      apiId: roomData.payload?.apiId,
+      hotelCode,
+      hotelName: stripSupplierSuffix(block.hotelName),
+    });
+  }, [roomData, streamMasterHotelId, streamMasterHotelName]);
+  useEffect(() => {
+    if (liveHotelName) announceLiveHotelName(liveHotelName);
+  }, [liveHotelName]);
+  // Hotel details for the booking page when booking `block`'s rates.
+  const bookingHotelStaticData = (block) =>
+    withLiveHotelName(roomData?.meta, liveHotelName, {
+      apiId: resolveApiId(block),
+      hotelCode: block?.hotelId,
+    });
 
   // Agent credit balance — same endpoint / same fallback keys as Inhouse.
   useEffect(() => {
@@ -2891,7 +2933,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
       try {
         const bookingData = {
           selectedRate: [mapRateForPayload(rate, hotel, 1)],
-          hotelStaticData: roomData.meta,
+          hotelStaticData: bookingHotelStaticData(hotel),
           payload: { ...payload, apiId: currentApiId },
           // See modal Continue handler for rationale.
           displayCurrency,
@@ -3639,7 +3681,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
           selectedRate: selectedRooms.map((r, i) =>
             mapRateForPayload(r.selectedRate, hotel, i + 1),
           ),
-          hotelStaticData: roomData.meta,
+          hotelStaticData: bookingHotelStaticData(hotel),
           payload: { ...payload, apiId: currentApiId },
           // See modal Continue handler for rationale.
           displayCurrency,
@@ -5790,7 +5832,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                   "bookingData",
                   JSON.stringify({
                     selectedRate,
-                    hotelStaticData: roomData.meta,
+                    hotelStaticData: bookingHotelStaticData(modalBlock),
                     payload: { ...modalPayload, apiId: currentApiId },
                     // Carry the operator's display-currency preference (code
                     // + factor) picked at search time so the booking page

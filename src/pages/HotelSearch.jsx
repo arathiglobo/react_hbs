@@ -27,6 +27,11 @@ import {
   roomListApiId,
   roomListHandoff,
 } from "../utils/hotelSearchResults";
+import {
+  applyLiveHotelNames,
+  listenForLiveHotelNames,
+  rememberLiveHotelName,
+} from "../utils/liveHotelNames";
 import { refundPolicyOfFilter } from "../utils/refundLabel";
 import AdvertisementCarousel from "../components/AdvertisementCarousel";
 import TimeApplyPicker from "../components/TimeApplyPicker";
@@ -829,6 +834,26 @@ export default function HotelSearch({
   const [allResults, setAllResults] = useState([]);
   const [finalHotelSearchTerm, setFinalHotelSearchTerm] = useState("");
 
+  // Hotels a room page (opened from here in another tab) found renamed by the
+  // supplier: supplier + hotel code → current name. Applied to the list's cards
+  // now and to every page fetched later (fetchHotels), and to the map's hotels
+  // (mapHotels), because this search's stored results still carry the old name
+  // (utils/liveHotelNames). The state redraws the map; the ref is what
+  // fetchHotels reads, as it also runs from older closures (the polling timer).
+  const [liveHotelNames, setLiveHotelNames] = useState(() => new Map());
+  const liveHotelNamesRef = useRef(liveHotelNames);
+  useEffect(
+    () =>
+      listenForLiveHotelNames((message) => {
+        const next = rememberLiveHotelName(liveHotelNamesRef.current, message);
+        if (next === liveHotelNamesRef.current) return; // already showing it
+        liveHotelNamesRef.current = next;
+        setLiveHotelNames(next);
+        setAllResults((cards) => applyLiveHotelNames(cards, next));
+      }),
+    [],
+  );
+
   // Fetch the caller's per-company supplier allow-list once on mount so
   // the Channel sidebar filter can show only the suppliers the caller is
   // actually allowed to hit. Fail-open: any error keeps every channel
@@ -1383,14 +1408,14 @@ export default function HotelSearch({
   });
   const mapHotels = useMemo(
     () =>
-      filterHotelResults(mapData.hotels, resultFilters, {
+      filterHotelResults(applyLiveHotelNames(mapData.hotels, liveHotelNames), resultFilters, {
         featureFlagsMap: {
           ...visibleFeatureFlagsMap,
           ...withoutHiddenDeals(mapData.featureFlagsMap, hiddenMenuCodes),
         },
         twentyFourHourMap: { ...twentyFourHourMap, ...mapData.twentyFourHourMap },
       }),
-    [mapData.hotels, mapData.featureFlagsMap, mapData.twentyFourHourMap,
+    [mapData.hotels, liveHotelNames, mapData.featureFlagsMap, mapData.twentyFourHourMap,
       resultFilters, visibleFeatureFlagsMap, hiddenMenuCodes, twentyFourHourMap],
   );
   const mapNote =
@@ -1849,11 +1874,14 @@ export default function HotelSearch({
         return res.data;
       }
 
-      const mappedResults = Array.isArray(res.data.result)
-        ? res.data.result.map((hotel, index) =>
-            mapHotelRow(hotel, sid, index, res.data),
-          )
-        : [];
+      const mappedResults = applyLiveHotelNames(
+        Array.isArray(res.data.result)
+          ? res.data.result.map((hotel, index) =>
+              mapHotelRow(hotel, sid, index, res.data),
+            )
+          : [],
+        liveHotelNamesRef.current,
+      );
 
       // Envelope-level currency metadata that the RoomList / booking-page
       // handoff needs. Cached on a ref so the View Rooms click (which writes the
