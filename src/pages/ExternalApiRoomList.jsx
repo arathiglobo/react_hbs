@@ -36,6 +36,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import "../styles/RoomList.css";
 import axiosInstance from "../components/AxiosInstance";
 import { SUPPLIER_SEARCH_TIMEOUT_MS } from "../config/apiTimeouts";
+import { rateCheckErrorMessage } from "../utils/rateCheckErrors";
 import toast from "react-hot-toast";
 import { formatFlexibleDate } from "../utils/dateUtils";
 import { hideSupplierName, isAdminLogin, isAgentLogin, stripSupplierSuffix, supplierCodeForBlock, supplierDisplayName, withoutSupplierName } from "../utils/supplierDisplay";
@@ -682,6 +683,7 @@ const ExternalApiRoomList = () => {
       const resp = await axiosInstance.post(
         "/api/hotel-booking/rate-check/3",
         req,
+        { timeout: SUPPLIER_SEARCH_TIMEOUT_MS },
       );
       const data = resp?.data || {};
       if (data.success) {
@@ -689,11 +691,7 @@ const ExternalApiRoomList = () => {
       }
       return data;
     } catch (err) {
-      const backendMsg =
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
-        "Prebook request failed";
+      const backendMsg = rateCheckErrorMessage(err) || "Prebook request failed";
       return { success: false, message: backendMsg };
     }
   };
@@ -739,6 +737,7 @@ const ExternalApiRoomList = () => {
       const resp = await axiosInstance.post(
         "/api/hotel-booking/rate-check/20",
         req,
+        { timeout: SUPPLIER_SEARCH_TIMEOUT_MS },
       );
       const data = resp?.data || {};
       if (data.success) {
@@ -749,11 +748,7 @@ const ExternalApiRoomList = () => {
       }
       return data;
     } catch (err) {
-      const backendMsg =
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
-        "Recheck request failed";
+      const backendMsg = rateCheckErrorMessage(err) || "Recheck request failed";
       return { success: false, message: backendMsg };
     }
   };
@@ -791,14 +786,11 @@ const ExternalApiRoomList = () => {
       const resp = await axiosInstance.post(
         "/api/hotel-booking/rate-check/16",
         req,
+        { timeout: SUPPLIER_SEARCH_TIMEOUT_MS },
       );
       return resp?.data || { success: false, message: "Empty response" };
     } catch (err) {
-      const backendMsg =
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
-        "Prebook request failed";
+      const backendMsg = rateCheckErrorMessage(err) || "Prebook request failed";
       return { success: false, message: backendMsg };
     }
   };
@@ -830,14 +822,11 @@ const ExternalApiRoomList = () => {
       const resp = await axiosInstance.post(
         "/api/hotel-booking/rate-check/14",
         req,
+        { timeout: SUPPLIER_SEARCH_TIMEOUT_MS },
       );
       return resp?.data || { success: false, message: "Empty response" };
     } catch (err) {
-      const backendMsg =
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
-        "Prebook request failed";
+      const backendMsg = rateCheckErrorMessage(err) || "Prebook request failed";
       return { success: false, message: backendMsg };
     }
   };
@@ -944,14 +933,11 @@ const ExternalApiRoomList = () => {
       const resp = await axiosInstance.post(
         "/api/hotel-booking/rate-check/21",
         req,
+        { timeout: SUPPLIER_SEARCH_TIMEOUT_MS },
       );
       return resp?.data || { success: false, message: "Empty response" };
     } catch (err) {
-      const backendMsg =
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
-        "Valuation request failed";
+      const backendMsg = rateCheckErrorMessage(err) || "Valuation request failed";
       return { success: false, message: backendMsg };
     }
   };
@@ -2507,10 +2493,7 @@ const ExternalApiRoomList = () => {
         } catch (err) {
           console.error("Darina live-rate fetch failed:", err);
           setLoadingRate(false);
-          const backendMsg =
-            err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message;
+          const backendMsg = rateCheckErrorMessage(err);
           alert(
             backendMsg
               ? `Unable to fetch live rate: ${backendMsg}`
@@ -2600,10 +2583,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
         } catch (err) {
           console.error("RateHawk live-rate fetch failed:", err);
           setLoadingRate(false);
-          const backendMsg =
-            err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message;
+          const backendMsg = rateCheckErrorMessage(err);
           alert(
             backendMsg
               ? `Unable to fetch accurate rate: ${backendMsg}`
@@ -2711,10 +2691,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
         } catch (err) {
           console.error("GoGlobal valuation fetch failed:", err);
           setLoadingRate(false);
-          const backendMsg =
-            err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message;
+          const backendMsg = rateCheckErrorMessage(err);
           alert(
             backendMsg
               ? `Unable to fetch latest rate: ${backendMsg}`
@@ -2797,10 +2774,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
         } catch (err) {
           console.error("GRN recheck fetch failed:", err);
           setLoadingRate(false);
-          const backendMsg =
-            err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message;
+          const backendMsg = rateCheckErrorMessage(err);
           alert(
             backendMsg
               ? `Unable to verify rate: ${backendMsg}`
@@ -2862,7 +2836,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
               ? "/api/hotel-rates/12/availability"
               : "/api/hotel-rates/15/availability";
 
-          const response = await axiosInstance.post(endpoint, priceCheckReq);
+          const response = await axiosInstance.post(endpoint, priceCheckReq, { timeout: SUPPLIER_SEARCH_TIMEOUT_MS });
           const respHotel = repricedHotelOrThrow(response);
           const rooms = respHotel.roomTypeDetails.rooms.room;
           const accurateRates = rooms
@@ -2916,10 +2890,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
           // Surface backend context when available so the operator has
           // something more actionable than "please try again" — e.g. a
           // supplier config error or an upstream 502.
-          const backendMsg =
-            err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message;
+          const backendMsg = rateCheckErrorMessage(err);
           alert(
             backendMsg
               ? `Unable to fetch accurate rate: ${backendMsg}`
@@ -3134,10 +3105,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
         } catch (err) {
           console.error("GRN recheck fetch failed:", err);
           setLoadingRate(false);
-          const backendMsg =
-            err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message;
+          const backendMsg = rateCheckErrorMessage(err);
           alert(
             backendMsg
               ? `Unable to verify rate: ${backendMsg}`
@@ -3202,10 +3170,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
         } catch (err) {
           console.error("Darina multi-room live-rate fetch failed:", err);
           setLoadingRate(false);
-          const backendMsg =
-            err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message;
+          const backendMsg = rateCheckErrorMessage(err);
           alert(
             backendMsg
               ? `Unable to fetch live rate: ${backendMsg}`
@@ -3308,10 +3273,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
         } catch (err) {
           console.error("RateHawk multi-room live-rate fetch failed:", err);
           setLoadingRate(false);
-          const backendMsg =
-            err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message;
+          const backendMsg = rateCheckErrorMessage(err);
           alert(
             backendMsg
               ? `Unable to fetch accurate rate: ${backendMsg}`
@@ -3440,10 +3402,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
         } catch (err) {
           console.error("GoGlobal multi-room valuation fetch failed:", err);
           setLoadingRate(false);
-          const backendMsg =
-            err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message;
+          const backendMsg = rateCheckErrorMessage(err);
           alert(
             backendMsg
               ? `Unable to fetch latest rate: ${backendMsg}`
@@ -3523,7 +3482,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
 
             const responses = await Promise.all(
               perRoomRequests.map((req) =>
-                axiosInstance.post("/api/hotel-rates/15/availability", req),
+                axiosInstance.post("/api/hotel-rates/15/availability", req, { timeout: SUPPLIER_SEARCH_TIMEOUT_MS }),
               ),
             );
 
@@ -3607,7 +3566,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 ? "/api/hotel-rates/12/availability"
                 : "/api/hotel-rates/15/availability";
 
-            const response = await axiosInstance.post(endpoint, priceCheckReq);
+            const response = await axiosInstance.post(endpoint, priceCheckReq, { timeout: SUPPLIER_SEARCH_TIMEOUT_MS });
             const respHotel = repricedHotelOrThrow(response);
             const rooms = respHotel.roomTypeDetails.rooms.room;
             accurateRates = rooms
@@ -3664,10 +3623,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
           // Surface backend context when available so the operator has
           // something more actionable than "please try again" — e.g. a
           // supplier config error or an upstream 502.
-          const backendMsg =
-            err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message;
+          const backendMsg = rateCheckErrorMessage(err);
           alert(
             backendMsg
               ? `Unable to fetch accurate rate: ${backendMsg}`
@@ -3918,6 +3874,10 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                 <Spinner animation="border" variant="primary" />
                 <p className="mt-3 mb-0 fw-bold text-primary">
                   Fetching accurate rate...
+                </p>
+                <p className="mt-2 mb-0 text-muted small">
+                  Checking the live price can take a few minutes. Please keep
+                  this page open.
                 </p>
               </Modal.Body>
             </Modal>

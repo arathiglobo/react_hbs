@@ -16,6 +16,9 @@
  * returns the price that will be honoured and the BookingKey the booking needs.
  */
 
+import { SUPPLIER_SEARCH_TIMEOUT_MS } from "../config/apiTimeouts";
+import { rateCheckErrorMessage } from "./rateCheckErrors";
+
 export const ATHARVA_V2_API_ID = 22;
 
 export const isAtharvaV2 = (apiId) => Number(apiId) === ATHARVA_V2_API_ID;
@@ -99,16 +102,12 @@ export const buildRateCheckRequest = (rates, payload) => {
 /** Runs the rate check; never throws. */
 export const fetchRateCheck = async (axiosInstance, body) => {
   try {
-    const resp = await axiosInstance.post("/api/hotel-booking/rate-check/22", body);
+    const resp = await axiosInstance.post("/api/hotel-booking/rate-check/22", body, { timeout: SUPPLIER_SEARCH_TIMEOUT_MS });
     return resp?.data || { success: false, message: "Empty response" };
   } catch (err) {
     return {
       success: false,
-      message:
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
-        "Rate check failed",
+      message: rateCheckErrorMessage(err) || "Rate check failed",
     };
   }
 };
