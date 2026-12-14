@@ -24,6 +24,7 @@ import {
 } from "react-icons/fa";
 import axiosInstance from "../../components/AxiosInstance";
 import { clearAuthSession, getUserName, getUserRole, getCurrentActiveRole } from "../../utils/authSession";
+import { isAgentLogin } from "../../utils/supplierDisplay";
 import TopBar from "../../components/TopBar";
 import Sidebar from "../../components/Sidebar";
 
@@ -351,17 +352,22 @@ const Profile = () => {
                             className="form-control"
                           />
                         </Col>
-                        <Col md={6}>
-                          <label className="form-label fw-semibold">
-                            Markup
-                          </label>
-                          <input
-                            type="text"
-                            value={profile.markup || ""}
-                            readOnly
-                            className="form-control"
-                          />
-                        </Col>
+                        {/* The markup tier is ours: agents and their
+                            sub-accounts never see it (the backend also
+                            leaves it out for them). */}
+                        {!isAgentLogin() && (
+                          <Col md={6}>
+                            <label className="form-label fw-semibold">
+                              Markup
+                            </label>
+                            <input
+                              type="text"
+                              value={profile.markup || ""}
+                              readOnly
+                              className="form-control"
+                            />
+                          </Col>
+                        )}
                       </Row>
                     </Card.Body>
                   </Card>

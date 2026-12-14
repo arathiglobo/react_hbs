@@ -2166,8 +2166,12 @@ const [activeAccordion, setActiveAccordion] = useState({});
       activityId: String(activity.id || activity.activityId || ""),
       activityName: activity.activityName || "",
       agentId: agentValue || SUPPLIER_CART_ID,
+      // The agent's price (with its markup) is what the booking page charges,
+      // as on hotel and transfer lines; our cost is kept apart for the save
+      // (total_rate_without_markup) and never shown as a price.
       totalRate: activity.totalRate || 0,
-      totalRateWithoutmrk: activity.totalRateWithoutMrk || 0,
+      totalRateWithoutmrk: activity.totalRate || activity.totalRateWithoutMrk || 0,
+      totalRateWithoutMarkup: activity.totalRateWithoutMrk || 0,
     };
 
     if (!payload.activityId) {
@@ -2480,8 +2484,16 @@ const [activeAccordion, setActiveAccordion] = useState({});
       luggage: cabDetail.luggage !== undefined ? String(cabDetail.luggage) : "true",
       cabName: cab.cabname || "",
       agentId: parseInt(agentValue) || (isSupplier ? Number(SUPPLIER_CART_ID) : 1),
+      // The agent's price (our rate + this agent's markup), as on hotel lines:
+      // the booking page reads totalRateWithoutmrk as what the agent pays (its
+      // "Total Price", the package total and the saved total_price); totalRate
+      // becomes the selling price only when the cart's "Additional Markup %"
+      // is added on top of it.
       totalRate: totalRate || 0,
-      totalRateWithoutmrk: totalRateWithoutMrk || 0,
+      totalRateWithoutmrk: totalRate || 0,
+      // Our cost before the agent's markup, saved to total_rate_without_markup.
+      // Never shown as a price.
+      totalRateWithoutMarkup: totalRateWithoutMrk || 0,
       // Supplier (iWay) transfer: the offer it was priced from, so the
       // package keeps where it came from. In-house lines are unchanged.
       ...(cab.external && {
@@ -3943,8 +3955,13 @@ const [activeAccordion, setActiveAccordion] = useState({});
                                                   detail.types === "SIC"
                                                     ? detail.sicRate
                                                     : detail.privateRate;
+                                                // The agent's price (with its markup),
+                                                // the figure the cart charges.
                                                 const totalRate =
-                                                  detail.totalRateWithoutMrk || rate || 0;
+                                                  detail.totalRate ||
+                                                  detail.totalRateWithoutMrk ||
+                                                  rate ||
+                                                  0;
                                                 const uniqueId = `${cab.cabid}-${detail.dropDetails}-${detail.paxDetails}-${detail.types}`;
                                                 const isAdding = addingTransferId === uniqueId;
 
@@ -4593,7 +4610,9 @@ const [activeAccordion, setActiveAccordion] = useState({});
                             ? `${selectedActivity.currency} ${selectedActivity.totalRate.toLocaleString()}`
                             : "Price on request"}
                         </h5>
-                        {selectedActivity.totalRateWithoutMrk > 0 &&
+                        {/* Our cost: staff only, agents never see it. */}
+                        {!isAgentLogin() &&
+                          selectedActivity.totalRateWithoutMrk > 0 &&
                           selectedActivity.totalRateWithoutMrk !==
                             selectedActivity.totalRate && (
                             <small className="text-muted">
