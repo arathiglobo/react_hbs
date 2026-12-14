@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Card, Button, Table, Modal, Form, Pagination } from "react-bootstrap";
 import Sidebar from "../../components/Sidebar";
 import Topbar from "../../components/TopBar";
@@ -7,6 +7,57 @@ import { toast } from "react-hot-toast";
 import Swal from "sweetalert2";
 import { FaEdit, FaTrash } from "react-icons/fa";
 import BackButton from "../../components/BackButton";
+
+// Every hotel search prices a room as the supplier's net rate plus the booking
+// agent's markup, read straight off this master row. A value the server cannot
+// read as a number (e.g. "6%" or "6,5") makes every agent on that tier be
+// quoted our net cost with no markup until it is corrected, so the form refuses
+// one here and the server refuses it again. Keep the two rules the same
+// (MarkupTypeService.validateMarkup).
+const MARKUP_VALUE = /^\d{1,9}(\.\d{1,2})?$/;
+
+// Returns { field, message } for the first problem, or null when the form is
+// fine. field is the form control the message belongs under.
+const validateMarkupForm = ({ name, markupType, markupValue }) => {
+  if (!String(markupType || "").trim())
+    return {
+      field: "markupType",
+      message:
+        "Markup Type is required: choose Percentage or Amount. A markup saved without one is charged as a flat amount.",
+    };
+  if (!String(name || "").trim())
+    return { field: "name", message: "Name is required." };
+  const value = String(markupValue ?? "").trim();
+  if (!value) return { field: "markupValue", message: "Value is required." };
+  if (!MARKUP_VALUE.test(value))
+    return {
+      field: "markupValue",
+      message:
+        "Value must be a plain number with at most 2 decimals and no % sign, comma, space or minus \u2014 for example 6 or 6.5.",
+    };
+  if (String(markupType).toLowerCase() === "percent" && Number(value) > 100)
+    return {
+      field: "markupValue",
+      message: "A percentage markup cannot be more than 100.",
+    };
+  return null;
+};
+
+// The server explains exactly what it refused (ErrorResponse.message); show
+// that instead of a generic failure.
+const serverMessage = (err, fallback) =>
+  err?.response?.data?.message || err?.response?.data?.error || fallback;
+
+// Which control a server message belongs under. MarkupTypeService starts each
+// of its messages with the field's name; anything else (a network failure, a
+// 500) is shown once above the form instead.
+const fieldOfMessage = (message = "") => {
+  if (message.startsWith("Markup Type is required")) return "markupType";
+  if (message.startsWith("Name is required")) return "name";
+  if (message.startsWith("Value") || message.startsWith("A percentage"))
+    return "markupValue";
+  return "";
+};
 
 export default function MarkupType() {
   const [items, setItems] = useState([]);
@@ -17,9 +68,11 @@ export default function MarkupType() {
   const [markupValue, setMarkupValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  // The control the error belongs under ("" = the whole form).
+  const [errorField, setErrorField] = useState("");
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search] = useState("");
   const [searchTimeout, setSearchTimeout] = useState(null);
   const [searchTerm, setSearchTerm] = useState(null);
 
@@ -44,12 +97,21 @@ export default function MarkupType() {
   const handleEdit = async () => {
     if (!editing) return;
 
-    
+    const invalid = validateMarkupForm({ name, markupType, markupValue });
+    if (invalid) {
+      setError(invalid.message);
+      setErrorField(invalid.field);
+      toast.error(invalid.message);
+      return;
+    }
+
     try {
       setIsLoading(true);
+      setError("");
+      setErrorField("");
       const editRes = await axiosInstance.put(`/api/markupType/${editing.id}`, {
-        name: name,
-        markup: markupValue,
+        name: String(name).trim(),
+        markup: String(markupValue).trim(),
         markupType: markupType,
         isType: ""
       });
@@ -65,8 +127,10 @@ export default function MarkupType() {
         closeModal();
       }
     } catch (error) {
-      setError("Failed to update Markup Type");
-      toast.error("Failed to update Markup Type");
+      const message = serverMessage(error, "Failed to update Markup Type");
+      setError(message);
+      setErrorField(fieldOfMessage(message));
+      toast.error(message);
     } finally {
       setIsLoading(false);
     }
@@ -127,11 +191,21 @@ export default function MarkupType() {
   };
 
   const saveMarkupType = async () => {
+    const invalid = validateMarkupForm({ name, markupType, markupValue });
+    if (invalid) {
+      setError(invalid.message);
+      setErrorField(invalid.field);
+      toast.error(invalid.message);
+      return;
+    }
+
     try {
       setIsLoading(true);
+      setError("");
+      setErrorField("");
       const markupTypePayload = {
-        name: `${name}`,
-        markup: `${markupValue}`,
+        name: `${name}`.trim(),
+        markup: `${markupValue}`.trim(),
         markupType: `${markupType}`,
         isType: "",
       };
@@ -148,8 +222,10 @@ export default function MarkupType() {
         closeModal();
       }
     } catch (error) {
-      setError("Sorry! Data not saved to db..");
-      toast.error("Failed to save markuptype data");
+      const message = serverMessage(error, "Failed to save markuptype data");
+      setError(message);
+      setErrorField(fieldOfMessage(message));
+      toast.error(message);
     } finally {
       setIsLoading(false);
     }
@@ -157,6 +233,9 @@ export default function MarkupType() {
 
   useEffect(() => {
     fetchMarkupTypeList();
+    // Load once on mount: fetchMarkupTypeList is re-created every render, so
+    // listing it here would re-run this effect after every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Debounced search effect
@@ -183,6 +262,9 @@ export default function MarkupType() {
         clearTimeout(searchTimeout);
       }
     };
+    // Runs only when the search text changes; adding fetchMarkupTypeList or
+    // searchTimeout would re-run it on every render / every timeout it sets.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
   const handleDelete = (item) => {
@@ -344,18 +426,21 @@ export default function MarkupType() {
             </Modal.Header>
             <Modal.Body>
               <Form>
+                {error && !errorField && (
+                  <div className="text-danger small mb-3">{error}</div>
+                )}
                 <Form.Group className="mb-3">
                   <Form.Label>Markup Type</Form.Label>
                   <Form.Select
                     value={markupType}
                     onChange={(e) => setMarkupType(e.target.value)}
-                    isInvalid={!!error}
+                    isInvalid={!!error && errorField === "markupType"}
                   >
                     <option value="">Please Select..</option>
                     <option value="Percent">Percentage</option>
                     <option value="Amount">Amount</option>
                   </Form.Select>
-                  {error && (
+                  {error && errorField === "markupType" && (
                     <Form.Control.Feedback type="invalid">
                       {error}
                     </Form.Control.Feedback>
@@ -369,24 +454,43 @@ export default function MarkupType() {
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Enter Markup Type name"
                     autoFocus
-                    isInvalid={!!error}
+                    isInvalid={!!error && errorField === "name"}
                   />
-                  {error && (
+                  {error && errorField === "name" && (
                     <Form.Control.Feedback type="invalid">
                       {error}
                     </Form.Control.Feedback>
                   )}
                 </Form.Group>
                 <Form.Group className="mb-3">
-                  <Form.Label>Value</Form.Label>
+                  <Form.Label>
+                    Value{" "}
+                    {String(markupType).toLowerCase() === "percent"
+                      ? "(%)"
+                      : String(markupType).toLowerCase() === "amount"
+                        ? "(AED)"
+                        : ""}
+                  </Form.Label>
                   <Form.Control
                     value={markupValue}
                     onChange={(e) => setMarkupValue(e.target.value)}
-                    placeholder="Enter Value"
+                    placeholder={
+                      String(markupType).toLowerCase() === "percent"
+                        ? "e.g. 6 for 6%"
+                        : "e.g. 50 for AED 50"
+                    }
+                    inputMode="decimal"
                     autoFocus
-                    isInvalid={!!error}
+                    isInvalid={!!error && errorField === "markupValue"}
                   />
-                  {error && (
+                  {/* Numbers only: the searches read this value as it is
+                      stored, and a "%" sign or a comma would leave the whole
+                      tier selling at our net cost. */}
+                  <Form.Text className="text-muted">
+                    Numbers only, no % sign or comma. Changes apply to every
+                    agent on this markup from their next search.
+                  </Form.Text>
+                  {error && errorField === "markupValue" && (
                     <Form.Control.Feedback type="invalid">
                       {error}
                     </Form.Control.Feedback>
