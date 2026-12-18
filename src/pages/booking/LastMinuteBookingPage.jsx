@@ -31,7 +31,7 @@ import {
   fetchChannelOptions,
 } from "../../utils/lastMinuteApiHotels";
 import "../../styles/HotelSearch.css";
-import { isAgentLogin } from "../../utils/supplierDisplay";
+import { hidesSupplierNames } from "../../utils/supplierDisplay";
 import { isSupplierLogin } from "../../utils/supplierBookingAccess";
 import {
   NO_REFUND_POLICY,
@@ -1502,7 +1502,7 @@ function ResultsWithFilters({
       const apiId = hotel.apiId || apiIdForApiType(hotel.apiType);
       if (!apiId) {
         toast.error(
-          isAgentLogin()
+          hidesSupplierNames()
             ? "Unable to open rooms for this hotel."
             : `Unknown supplier "${hotel.apiType || ""}" — cannot open rooms.`,
         );
@@ -1740,7 +1740,7 @@ function ResultsWithFilters({
                     book only through their contracted channel and the backend
                     already scopes results), and when no channel is enabled on
                     /admin/api-access. */}
-                {!isAgentLogin() && channelOptions.length > 0 && (
+                {!hidesSupplierNames() && channelOptions.length > 0 && (
                   <>
                     <hr />
 
@@ -1992,7 +1992,7 @@ function HotelCard({ hotel: h, onViewRooms, currencyCode = "AED", currencyFactor
               {/* Same grey pill as the /new-booking/hotel result card, for
                   supplier and inhouse rows alike, and like that page it is
                   hidden for every agent-side login. */}
-              {!isAgentLogin() && (
+              {!hidesSupplierNames() && (
                 <span
                   style={{
                     marginLeft: "5px",

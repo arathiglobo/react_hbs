@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import axiosInstance from "../AxiosInstance";
 import { Form } from "react-bootstrap";
 import chevronStyle from "./dropdownChevron";
-import { isAgentLogin } from "../../utils/supplierDisplay";
+import { hidesSupplierNames } from "../../utils/supplierDisplay";
 
 export default function Supplier({ value, onChange }) {
   const [suppliers, setSuppliers] = useState([]);
@@ -10,7 +10,7 @@ export default function Supplier({ value, onChange }) {
   const [searchTerm, setSearchTerm] = useState("");
   // Agents (and their sub-agents / sub-users) never see supplier names, so
   // the filter neither loads the supplier list nor renders for them.
-  const hidden = isAgentLogin();
+  const hidden = hidesSupplierNames();
 
   useEffect(() => {
     if (hidden) return;

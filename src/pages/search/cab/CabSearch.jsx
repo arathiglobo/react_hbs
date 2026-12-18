@@ -30,7 +30,7 @@ import Select from "react-select";
 import AgentSelect from "../../../components/AgentSelect";
 import axiosInstance from "../../../components/AxiosInstance";
 import { logAgentSearch } from "../../../utils/agentSearchLog";
-import { isAgentLogin } from "../../../utils/supplierDisplay";
+import { hidesSupplierNames } from "../../../utils/supplierDisplay";
 import { isSupplierLogin } from "../../../utils/supplierBookingAccess";
 import { toast } from "react-hot-toast";
 import Sidebar from "../../../components/Sidebar";
@@ -249,7 +249,7 @@ export const CabSearch = () => {
     ? activeRole === "AGENT"
     : storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN");
   // Agent-side logins (main agent, sub-agent, sub-user) never see supplier names.
-  const hideSupplierNames = isAgentLogin();
+  const hideSupplierNames = hidesSupplierNames();
   // A Supplier login has no agent: the pickers are hidden and the search
   // runs without one, never with an agent another login left in storage.
   const isSupplier = isSupplierLogin();

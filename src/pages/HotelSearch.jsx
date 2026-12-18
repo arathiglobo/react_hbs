@@ -16,7 +16,7 @@ import AgentSelect from "../components/AgentSelect";
 import AgentCreditBalance from "../components/AgentCreditBalance";
 import axiosInstance from "../components/AxiosInstance";
 import { logAgentSearch } from "../utils/agentSearchLog";
-import { isAdminLogin, isAgentLogin } from "../utils/supplierDisplay";
+import { isAdminLogin, hidesSupplierNames } from "../utils/supplierDisplay";
 import { isSupplierLogin } from "../utils/supplierBookingAccess";
 import HotelSearchProgressBar from "../components/HotelSearchProgressBar";
 import {
@@ -3374,10 +3374,10 @@ export default function HotelSearch({
 
                           {/* Channel — supplier/channel checkbox filter.
                               Hidden for agent-side logins, sub-accounts
-                              included (agents book only through their
+                              included, and for Supplier logins (agents book only through their
                               contracted channel and the backend already
                               scopes results). */}
-                          {!isAgentLogin() && (
+                          {!hidesSupplierNames() && (
                             <>
                               <Form.Group>
                                 <Form.Label className="fw-semibold small">
@@ -3742,10 +3742,10 @@ export default function HotelSearch({
                                           agents book against a single
                                           curated inventory and the label
                                           just adds noise. Hidden for every
-                                          agent-side login (isAgentLogin) and
+                                          agent-side or Supplier login (hidesSupplierNames) and
                                           when the hotel has no channelType,
                                           so no empty grey pill is drawn. */}
-                                      {!isAgentLogin() && hotel.channelType && (
+                                      {!hidesSupplierNames() && hotel.channelType && (
                                         <span
                                           style={{
                                             marginLeft: "5px",

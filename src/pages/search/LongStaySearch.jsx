@@ -33,7 +33,7 @@ import {
   toLongStayHotelRow,
   isSupplierHotel,
 } from "../../utils/longStayApiHotels";
-import { isAgentLogin } from "../../utils/supplierDisplay";
+import { hidesSupplierNames } from "../../utils/supplierDisplay";
 import { isSupplierLogin } from "../../utils/supplierBookingAccess";
 import PriceRangeSlider from "../../components/PriceRangeSlider";
 import useRefundFlags from "../../hooks/useRefundFlags";
@@ -1147,7 +1147,7 @@ export default function LongStaySearch() {
     const apiId = apiIdForApiType(hotel.apiType);
     if (!apiId) {
       toast.error(
-        isAgentLogin()
+        hidesSupplierNames()
           ? "Unable to open rooms for this hotel."
           : `Unknown supplier "${hotel.apiType || ""}" — cannot open rooms.`
       );
@@ -2076,7 +2076,7 @@ export default function LongStaySearch() {
                               Hidden for AGENT logins (agents book only
                               through their contracted channel and the
                               backend already scopes results). */}
-                          {!isAgentLogin() && (
+                          {!hidesSupplierNames() && (
                             <>
                               <hr />
                               <Form.Group>
@@ -2258,7 +2258,7 @@ export default function LongStaySearch() {
                                           name for a supplier hotel), and like that
                                           page it is hidden for every agent-side
                                           login. */}
-                                      {!isAgentLogin() && (
+                                      {!hidesSupplierNames() && (
                                         <span
                                           style={{
                                             marginLeft: "5px",

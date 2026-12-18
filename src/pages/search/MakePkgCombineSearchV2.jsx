@@ -49,7 +49,7 @@ import { SUPPLIER_SEARCH_TIMEOUT_MS } from "../../config/apiTimeouts";
 import { logAgentSearch } from "../../utils/agentSearchLog";
 import { toast } from "react-hot-toast";
 import "../../styles/RoomList.css";
-import { isAgentLogin } from "../../utils/supplierDisplay";
+import { isAgentLogin, hidesSupplierNames } from "../../utils/supplierDisplay";
 import { isSupplierLogin, SUPPLIER_CART_ID } from "../../utils/supplierBookingAccess";
 import RefundBadge from "../../components/RefundBadge";
 import { apiIdForApiType } from "../../utils/lastMinuteApiHotels";
@@ -1067,7 +1067,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
   const channelParamRef = useRef("");
   // Same rule as /new-booking/hotel: agent-side logins never see which
   // supplier a hotel comes from, so they get no Channel filter.
-  const showChannelFilter = !isAgentLogin();
+  const showChannelFilter = !hidesSupplierNames();
   // Channel filter rows, built exactly as /new-booking/hotel builds them
   // (channelRowsFor), and the suppliers that have hotels in the
   // current search — what each row's LIVE/OFF badge reads.
@@ -2288,7 +2288,8 @@ const [activeAccordion, setActiveAccordion] = useState({});
     clearTimeout(timers[field]);
     const setOptions =
       field === "pickup" ? setSupplierPickupOptions : setSupplierDropoffOptions;
-    if (!term || term.trim().length < 2) {
+    // A Supplier login is shown in-house transfers only: no supplier locations.
+    if (isSupplier || !term || term.trim().length < 2) {
       setOptions([]);
       return;
     }
@@ -2297,7 +2298,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
     }, 300);
   };
   // The city zones / hotels / airports, plus the supplier locations found.
-  const supplierLocationGroup = isAgentLogin() ? "OTHER LOCATIONS" : "IWAY LOCATIONS";
+  const supplierLocationGroup = hidesSupplierNames() ? "OTHER LOCATIONS" : "IWAY LOCATIONS";
   const withSupplierLocations = (supplierOptions) =>
     supplierOptions.length > 0
       ? [...cabLookupOptions, { label: supplierLocationGroup, options: supplierOptions }]
@@ -2316,6 +2317,9 @@ const [activeAccordion, setActiveAccordion] = useState({});
   // Supplier transfers (iWay) for the route picked for this city. Runs
   // next to the in-house search; its rows join the list as they arrive.
   const runSupplierTransferSearch = async () => {
+    // A Supplier login is shown in-house transfers only (the backend asks no
+    // transfer supplier for it either), so there is nothing to search.
+    if (isSupplier) return;
     if (isMultiCity && cityFilter === "ALL") return;
     if (!transferPickupZone || !transferDropoffZone) return;
     const key = isMultiCity ? cityFilter : "";
@@ -3718,7 +3722,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
                       {supplierTransferSearching && !transferLoading && (
                         <div className="d-flex align-items-center gap-2 text-muted small mt-3">
                           <Spinner animation="border" size="sm" />
-                          {isAgentLogin()
+                          {hidesSupplierNames()
                             ? "Searching more transfer options…"
                             : "Searching IWay transfers…"}
                         </div>
@@ -3733,7 +3737,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
                             ? supplierTransferNotices[isMultiCity ? cityFilter : ""]
                             : null;
                         if (!notice) return null;
-                        const agentView = isAgentLogin();
+                        const agentView = hidesSupplierNames();
                         let message;
                         if (notice.noOffers) {
                           message = agentView
@@ -4198,7 +4202,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
                                           {activity.starRating}
                                         </>
                                       )}
-                                      {activity.apiType && !isAgentLogin() && (
+                                      {activity.apiType && !hidesSupplierNames() && (
                                         <span
                                           style={{
                                             marginLeft: "4px",
@@ -4593,7 +4597,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
                         </div>
                       </Col>
                     )}
-                    {selectedActivity.apiType && !isAgentLogin() && (
+                    {selectedActivity.apiType && !hidesSupplierNames() && (
                       <Col md={6}>
                         <div>
                           <strong>API Type:</strong> {selectedActivity.apiType}

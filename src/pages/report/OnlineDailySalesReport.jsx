@@ -19,7 +19,7 @@ import axiosInstance from "../../components/AxiosInstance";
 import { toast } from "react-hot-toast";
 import Supplier from "../../components/filters/Supplier";
 import BackButton from "../../components/BackButton";
-import { isAgentLogin } from "../../utils/supplierDisplay";
+import { isAgentLogin, hidesSupplierNames } from "../../utils/supplierDisplay";
 import { escapeHtml } from "../../utils/safeHtml";
 import { csvCell } from "../../utils/csvSafe";
 // .pagination-modern — the orange rounded pager used on /new-booking/hotel,
@@ -81,8 +81,8 @@ export default function OnlineDailySalesReport() {
  // Net Price (our cost) and Profit (our margin) are not shown to agents —
  // the server also leaves them out of the agent's report data.
  const showCost = !agentSide;
- // Supplier names are never shown to agents (owner rule).
- const showSupplier = !agentSide;
+ // Supplier names are never shown to agents or Supplier logins (owner rule).
+ const showSupplier = !hidesSupplierNames();
  // S/N, Agent, Customer, Booking Code, Done By, Book Date, Country, Selling
  const columnCount = 8 + (showSupplier ? 1 : 0) + (showCost ? 2 : 0);
 

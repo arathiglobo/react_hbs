@@ -24,7 +24,7 @@ import AgentBalanceDisplay from "../../../components/AgentBalanceDisplay";
 import AdvertisementCarousel from "../../../components/AdvertisementCarousel";
 import AgentCreditBalance from "../../../components/AgentCreditBalance";
 import { sanitizeRichHtml } from "../../../utils/safeHtml";
-import { isAgentLogin } from "../../../utils/supplierDisplay";
+import { hidesSupplierNames } from "../../../utils/supplierDisplay";
 import { isSupplierLogin } from "../../../utils/supplierBookingAccess";
 
 function LazyImage({ src, alt, className }) {
@@ -1780,7 +1780,7 @@ const ActivitySearch = () => {
                     ) : (
                       <Badge bg="success">Private</Badge>
                     )}
-                    {selectedActivity.apiType && !isAgentLogin() && (
+                    {selectedActivity.apiType && !hidesSupplierNames() && (
                       <Badge bg="dark">{selectedActivity.apiType}</Badge>
                     )}
                   </div>

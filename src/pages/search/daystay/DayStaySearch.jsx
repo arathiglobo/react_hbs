@@ -43,7 +43,7 @@ import {
   isSupplierDayStayHotel,
   dayStayCheckOutDate,
 } from "../../../utils/dayStayApiHotels";
-import { isAdminLogin, isAgentLogin } from "../../../utils/supplierDisplay";
+import { isAdminLogin, hidesSupplierNames } from "../../../utils/supplierDisplay";
 import { isSupplierLogin } from "../../../utils/supplierBookingAccess";
 import "../../../styles/HotelSearch.css";
 
@@ -864,7 +864,7 @@ export default function DayStaySearch() {
     const apiId = apiIdForApiType(hotel.apiType);
     if (!apiId) {
       toast.error(
-        isAgentLogin()
+        hidesSupplierNames()
           ? "Unable to open rooms for this hotel."
           : `Unknown supplier "${hotel.apiType || ""}" — cannot open rooms.`,
       );
@@ -1102,7 +1102,7 @@ export default function DayStaySearch() {
                   {/* Supplier pill — same grey pill and capitals as the
                       /new-booking/hotel result card, and like that page it is
                       hidden for every agent-side login. */}
-                  {!isAgentLogin() && (
+                  {!hidesSupplierNames() && (
                     <span
                       style={{
                         marginLeft: "5px",
@@ -2106,7 +2106,7 @@ export default function DayStaySearch() {
                                 hidden for agent logins so they never see a
                                 supplier name. Switched off, it is the
                                 original Inhouse-only list. */}
-                            {(!apiHotelsEnabled || !isAgentLogin()) && (
+                            {(!apiHotelsEnabled || !hidesSupplierNames()) && (
                               <>
                             <hr />
 
@@ -2386,7 +2386,7 @@ export default function DayStaySearch() {
                                 {/* Hidden for agent-side logins, like the
                                     pill on the /new-booking/hotel result
                                     card. */}
-                                {!isAgentLogin() && (
+                                {!hidesSupplierNames() && (
                                   <span
                                     style={{
                                       marginLeft: "5px",

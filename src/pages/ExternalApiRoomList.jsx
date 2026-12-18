@@ -39,7 +39,7 @@ import { SUPPLIER_SEARCH_TIMEOUT_MS } from "../config/apiTimeouts";
 import { rateCheckErrorMessage } from "../utils/rateCheckErrors";
 import toast from "react-hot-toast";
 import { formatFlexibleDate } from "../utils/dateUtils";
-import { hideSupplierName, isAdminLogin, isAgentLogin, stripSupplierSuffix, supplierCodeForBlock, supplierDisplayName, withoutSupplierName } from "../utils/supplierDisplay";
+import { hideSupplierName, isAdminLogin, stripSupplierSuffix, supplierCodeForBlock, supplierDisplayName, withoutSupplierName, hidesSupplierNames } from "../utils/supplierDisplay";
 import {
   isAtharvaV2,
   fitsSlot as atharvaV2FitsSlot,
@@ -3751,7 +3751,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
   // agents never see supplier names.
   // Admins always see each rate's supplier; staff only on a mapped hotel.
   const showSupplierBadge =
-    isAdminLogin() || ((isMergedResponse || combineRooms) && !isAgentLogin());
+    isAdminLogin() || ((isMergedResponse || combineRooms) && !hidesSupplierNames());
   // A mapped hotel, even while only one of its suppliers has answered.
   const isMappedRoomList =
     isMergedResponse ||
@@ -4312,7 +4312,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
 
               <SupplierProgressNote
                 progress={supplierProgress}
-                showNames={!isAgentLogin()}
+                showNames={!hidesSupplierNames()}
                 showCounts={isAdminLogin()}
               />
 

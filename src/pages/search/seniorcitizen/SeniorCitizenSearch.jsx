@@ -39,7 +39,7 @@ import DateInput from "../../../components/DateInput";
 import { FaSearch, FaStar, FaArrowLeft } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import "../../../styles/HotelSearch.css";
-import { isAgentLogin } from "../../../utils/supplierDisplay";
+import { hidesSupplierNames } from "../../../utils/supplierDisplay";
 import { isSupplierLogin } from "../../../utils/supplierBookingAccess";
 
 function Counter({ value, min, max, onChange }) {
@@ -1477,7 +1477,7 @@ export default function SeniorCitizenSearch() {
                             Hidden for AGENT logins (agents book only through
                             their contracted channel and the backend already
                             scopes results). */}
-                        {!isAgentLogin() && (
+                        {!hidesSupplierNames() && (
                           <>
                             <hr />
                             <Form.Group>
@@ -1619,7 +1619,7 @@ export default function SeniorCitizenSearch() {
                                       !isAgentRole guard on the Channel Form
                                       Group), so surfacing it on each result
                                       card is out of scope for the agent. */}
-                                  {!isAgentLogin() && (
+                                  {!hidesSupplierNames() && (
                                     <div className="small text-muted mt-1">
                                       Channel:{" "}
                                       {(hotel.apiType || "INHOUSE").toUpperCase()}

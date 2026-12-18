@@ -10,7 +10,7 @@ import { MapContainer, Marker, TileLayer, ZoomControl, useMap, useMapEvents } fr
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { FaExpand, FaHotel, FaStar, FaTimes } from "react-icons/fa";
-import { isAgentLogin } from "../../utils/supplierDisplay";
+import { hidesSupplierNames } from "../../utils/supplierDisplay";
 import {
   boundsOf,
   clusterPoints,
@@ -256,7 +256,7 @@ export default function HotelResultsMap({
   currencyCode = "AED",
   className = "",
 }) {
-  const hideSupplierSuffix = isAgentLogin();
+  const hideSupplierSuffix = hidesSupplierNames();
   const { points, missing } = useMemo(
     () => toMapPoints(hotels, { fallbackCurrency: currencyCode, hideSupplierSuffix }),
     [hotels, currencyCode, hideSupplierSuffix],

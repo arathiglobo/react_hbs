@@ -47,7 +47,7 @@ import axiosInstance from "../../components/AxiosInstance";
 import { SUPPLIER_SEARCH_TIMEOUT_MS } from "../../config/apiTimeouts";
 import { toast } from "react-hot-toast";
 import "../../styles/RoomList.css";
-import { isAgentLogin } from "../../utils/supplierDisplay";
+import { hidesSupplierNames } from "../../utils/supplierDisplay";
 import { isSupplierLogin, SUPPLIER_CART_ID } from "../../utils/supplierBookingAccess";
 import RefundBadge from "../../components/RefundBadge";
 
@@ -3153,7 +3153,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
                                           {activity.starRating}
                                         </>
                                       )}
-                                      {activity.apiType && !isAgentLogin() && (
+                                      {activity.apiType && !hidesSupplierNames() && (
                                         <span
                                           style={{
                                             marginLeft: "4px",
@@ -3519,7 +3519,7 @@ const [activeAccordion, setActiveAccordion] = useState({});
                         </div>
                       </Col>
                     )}
-                    {selectedActivity.apiType && !isAgentLogin() && (
+                    {selectedActivity.apiType && !hidesSupplierNames() && (
                       <Col md={6}>
                         <div>
                           <strong>API Type:</strong> {selectedActivity.apiType}

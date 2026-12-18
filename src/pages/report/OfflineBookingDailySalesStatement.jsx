@@ -19,7 +19,7 @@ import axiosInstance from "../../components/AxiosInstance";
 import chevronStyle from "../../components/filters/dropdownChevron";
 import { toast } from "react-hot-toast";
 import BackButton from "../../components/BackButton";
-import { isAgentLogin } from "../../utils/supplierDisplay";
+import { isAgentLogin, hidesSupplierNames } from "../../utils/supplierDisplay";
 import { escapeHtml } from "../../utils/safeHtml";
 import { csvCell } from "../../utils/csvSafe";
 // .pagination-modern — the orange rounded pager used on /new-booking/hotel
@@ -171,8 +171,8 @@ export default function OfflineBookingDailySalesStatement() {
   // the server also leaves them out of the agent's statement data.
   // isAgentLogin() also covers sub-agents and sub-users (utils/supplierDisplay).
   const showCost = !isAgentLogin();
-  // Supplier names are never shown to agents (owner rule).
-  const showSupplier = !isAgentLogin();
+  // Supplier names are never shown to agents or Supplier logins (owner rule).
+  const showSupplier = !hidesSupplierNames();
 
   const fetchSales = async (filters = {}) => {
     try {

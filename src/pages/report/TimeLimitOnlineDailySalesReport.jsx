@@ -12,7 +12,7 @@ import { toast } from "react-hot-toast";
 import BackButton from "../../components/BackButton";
 import { escapeHtml } from "../../utils/safeHtml";
 import { csvCell } from "../../utils/csvSafe";
-import { isAgentLogin } from "../../utils/supplierDisplay";
+import { isAgentLogin, hidesSupplierNames } from "../../utils/supplierDisplay";
 // .pagination-modern — the orange rounded pager used on /new-booking/hotel
 // and Report → Hotel Booking History. Every rule in this stylesheet is
 // namespaced under its own class names, so importing it here changes
@@ -73,8 +73,8 @@ export default function TimeLimitOnlineDailySalesReport() {
   const isAgentRole = activeRole ? activeRole === "AGENT" : (storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN"));
   // isAgentLogin() also covers sub-agents and sub-users (utils/supplierDisplay).
   const agentSide = isAgentLogin();
-  // Supplier names are never shown to agents (owner rule).
-  const showSupplier = !agentSide;
+  // Supplier names are never shown to agents or Supplier logins (owner rule).
+  const showSupplier = !hidesSupplierNames();
 
   const fetchSales = async (filters = {}) => {
     try {

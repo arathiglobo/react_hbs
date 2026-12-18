@@ -1,4 +1,12 @@
-import { hideSupplierName, hidesTransporter, isAgentLogin, supplierText, withoutSupplierName } from "./supplierDisplay";
+import {
+  displayHotelName,
+  hideSupplierName,
+  hidesSupplierNames,
+  hidesTransporter,
+  isAgentLogin,
+  supplierText,
+  withoutSupplierName,
+} from "./supplierDisplay";
 
 /** Sets up the login the way the login and role-picker pages store it. */
 function login({ roles = "", active = "" }) {
@@ -141,5 +149,59 @@ describe("hideSupplierName", () => {
     expect(hideSupplierName("Unable to verify rate. Please try again.")).toBe("Unable to verify rate. Please try again.");
     expect(hideSupplierName(null)).toBeNull();
     expect(hideSupplierName(undefined)).toBeUndefined();
+  });
+});
+
+describe("hidesSupplierNames", () => {
+  it.each([
+    ["a main agent", { roles: "AGENT" }],
+    ["a sub-agent", { roles: "SUB_AGENT,AGENT", active: "SUB_AGENT" }],
+    ["a sub-user", { roles: "SUB_USER,AGENT", active: "SUB_USER" }],
+    ["a Supplier login", { roles: "SUPPLIER" }],
+    ["a Supplier login stored in lower case", { roles: "supplier" }],
+    ["a login that picked SUPPLIER", { roles: "SUPPLIER,STAFF", active: "SUPPLIER" }],
+  ])("hides supplier names from %s", (_who, session) => {
+    login(session);
+    expect(hidesSupplierNames()).toBe(true);
+  });
+
+  it.each([
+    ["an admin", { roles: "ADMIN" }],
+    ["a super admin", { roles: "SUPER_ADMIN" }],
+    ["staff", { roles: "STAFF" }],
+    ["a DMC login", { roles: "DMC" }],
+    ["an admin who also holds SUPPLIER and has not picked", { roles: "ADMIN,SUPPLIER" }],
+    ["nobody logged in", {}],
+  ])("keeps them for %s", (_who, session) => {
+    login(session);
+    expect(hidesSupplierNames()).toBe(false);
+  });
+
+  it("does not make a Supplier login an agent", () => {
+    login({ roles: "SUPPLIER" });
+    expect(isAgentLogin()).toBe(false);
+  });
+});
+
+describe("Supplier login", () => {
+  beforeEach(() => login({ roles: "SUPPLIER" }));
+
+  it("reads a supplier's name in screen text as Supplier", () => {
+    expect(withoutSupplierName("Rate confirmed by GoGlobal — no price change since search.")).toBe(
+      "Rate confirmed by Supplier — no price change since search.",
+    );
+  });
+
+  it("gets the agent wording", () => {
+    expect(supplierText("for i'way bookings", "for this booking")).toBe("for this booking");
+  });
+
+  it("does not get an outside transfer's transporter", () => {
+    expect(hidesTransporter({ external: true })).toBe(true);
+    expect(hidesTransporter({ external: false })).toBe(false);
+  });
+
+  it("gets the hotel name without the supplier suffix", () => {
+    expect(displayHotelName("Golden Hotel (RATEHAWK)")).toBe("Golden Hotel");
   });
 });

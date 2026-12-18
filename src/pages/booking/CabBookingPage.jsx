@@ -32,9 +32,9 @@ import TopBar from "../../components/TopBar";
 import AgentBalanceDisplay from "../../components/AgentBalanceDisplay";
 import "../../styles/HotelBookingPage.css";
 import {
-  isAgentLogin,
   supplierText,
   withoutSupplierName,
+  hidesSupplierNames,
 } from "../../utils/supplierDisplay";
 import { SUPPLIER_BOOKING_TIMEOUT_MS } from "../../config/apiTimeouts";
 
@@ -213,7 +213,7 @@ const CabBookingPage = () => {
   // "iway-12345"), so every branch below that assumes a real Cab row needs
   // to check this first.
   const isIway = cab?.external === true;
-  const hideSupplierNames = isAgentLogin();
+  const hideSupplierNames = hidesSupplierNames();
   // The Type badge shows the kind of location; a supplier's tag is not one.
   const locationTypeLabel = (type) =>
     hideSupplierNames && /^(IWAY|EXTERNAL)$/i.test(type) ? "LOCATION" : type;

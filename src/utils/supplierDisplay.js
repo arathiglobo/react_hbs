@@ -1,9 +1,10 @@
 /**
- * Agents must never see which API supplier (ATHARVA, GRN, RateHawk, …) a
- * hotel / rate / activity comes from. These helpers are display-only: the
- * underlying data (hotelName, apiType) is left untouched so supplier routing
- * and booking payloads keep working exactly as before.
+ * Agents and Supplier logins must never see which API supplier (ATHARVA, GRN,
+ * RateHawk, …) a hotel / rate / activity comes from. These helpers are
+ * display-only: the underlying data (hotelName, apiType) is left untouched so
+ * supplier routing and booking payloads keep working exactly as before.
  */
+import { isSupplierLogin } from "./supplierBookingAccess";
 
 // Mirrors the backend hotelmapping Supplier enum. For logins that may see
 // supplier names, the unified room search (/api/hotel-rooms/search) appends
@@ -39,6 +40,17 @@ export function isAgentLogin() {
 }
 
 /**
+ * Whether this login may not see supplier (3rd-party provider) names:
+ * agent-side logins (isAgentLogin) and Supplier partner logins. A Supplier
+ * login gets the same supplier-name hiding as an agent and nothing else, so
+ * agent-only rules about prices and markup keep using isAgentLogin. The
+ * backend (SupplierVisibility) hides the names from both as well.
+ */
+export function hidesSupplierNames() {
+  return isAgentLogin() || isSupplierLogin();
+}
+
+/**
  * Hotel name with the " (<SUPPLIER>)" suffix removed for EVERY login. Used
  * where the name stands for the hotel itself rather than one supplier's
  * block of it (e.g. the room-list header of a hotel mapped across several
@@ -54,11 +66,12 @@ const SUPPLIER_NAME_RE =
 
 /**
  * Text for the screen. A supplier's own error, or a label or message written for
- * staff, can name the supplier, so for agent-side logins the name reads "Supplier".
+ * staff, can name the supplier, so for agent-side and Supplier logins the name
+ * reads "Supplier".
  * Not for hotel names: "Jumeirah" is also part of real hotels' names.
  */
 export function withoutSupplierName(text) {
-  if (typeof text !== "string" || !isAgentLogin()) return text;
+  if (typeof text !== "string" || !hidesSupplierNames()) return text;
   return hideSupplierName(text);
 }
 
@@ -75,23 +88,23 @@ export function hideSupplierName(text) {
 
 /**
  * For screen text written for staff that names a supplier, where "Supplier" in
- * its place would read badly. Agent-side logins get the second wording.
+ * its place would read badly. Agent-side and Supplier logins get the second wording.
  */
 export function supplierText(staffText, agentText) {
-  return isAgentLogin() ? agentText : staffText;
+  return hidesSupplierNames() ? agentText : staffText;
 }
 
 /**
  * On a booked outside transfer the transporter is the supplier's own provider
- * name, so agent-side logins don't get one. In-house transporters stay.
+ * name, so agent-side and Supplier logins don't get one. In-house transporters stay.
  */
 export function hidesTransporter(booking) {
-  return Boolean(booking?.external) && isAgentLogin();
+  return Boolean(booking?.external) && hidesSupplierNames();
 }
 
-/** Hotel name for display — supplier suffix removed for agent logins. */
+/** Hotel name for display — supplier suffix removed for agent and Supplier logins. */
 export function displayHotelName(name) {
-  if (typeof name !== "string" || !isAgentLogin()) return name;
+  if (typeof name !== "string" || !hidesSupplierNames()) return name;
   return stripSupplierSuffix(name);
 }
 
