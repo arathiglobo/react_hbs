@@ -260,6 +260,7 @@ import RestaurantExtranetCalendar from "./pages/restaurant-extranet/RestaurantEx
 import RestaurantExtranetGallery from "./pages/restaurant-extranet/RestaurantExtranetGallery";
 import RestaurantExtranetProfile from "./pages/restaurant-extranet/RestaurantExtranetProfile";
 import RestaurantExtranetProfileEdit from "./pages/restaurant-extranet/RestaurantExtranetProfileEdit";
+import RestaurantExtranetTwoFactorAuth from "./pages/restaurant-extranet/RestaurantExtranetTwoFactorAuth";
 
 // Honeymoon Module
 import HoneymoonRegistration from "./pages/honeymoon/HoneymoonRegistration";
@@ -338,6 +339,7 @@ import UserRoles from "./pages/master/UserRoles";
 import LoginLogs from "./pages/user-management/LoginLogs";
 import UserActivityLogs from "./pages/user-management/UserActivityLogs";
 import RoleAssign from "./pages/user-management/RoleAssign";
+import ResetAuthenticator from "./pages/user-management/ResetAuthenticator";
 
 import FlightSearch from "./pages/search/flight/FlightSearch";
 import FlightBestPriceCheck from "./pages/search/flight/FlightBestPriceCheck";
@@ -454,10 +456,10 @@ export default function App() {
         {/* Topbar profile  */}
         <Route path="/view-profile" element={<PrivateRoute><Profile /> </PrivateRoute> }/>
         <Route path="/change-password" element={<PrivateRoute><ChangePassword /> </PrivateRoute> }/>
-        {/* Two-factor authentication is an agent-only feature — only agent
-            logins are challenged for a second factor, so the enrolment page is
-            scoped to them. The backend refuses non-agent callers as well. */}
-        <Route path="/two-factor-authentication" element={<PrivateRoute roles={["agent", "admin", "super_admin"]}><TwoFactorAuth /> </PrivateRoute> }/>
+        {/* Google Authenticator setup: every login except super admins. The
+            page itself sends a super admin away (utils/twoFactorAccess.js) and
+            the backend refuses them as well. */}
+        <Route path="/two-factor-authentication" element={<PrivateRoute><TwoFactorAuth /> </PrivateRoute> }/>
         <Route path="/log-out" element={<PrivateRoute><Logout /> </PrivateRoute> }/>
 
         {/* Masters */}
@@ -572,6 +574,7 @@ export default function App() {
         <Route path="/user-management/login-logs" element={<PrivateRoute roles={["super_admin"]}><LoginLogs /></PrivateRoute>} />
         <Route path="/user-management/activity-logs" element={<PrivateRoute roles={["super_admin"]}><UserActivityLogs /></PrivateRoute>} />
         <Route path="/user-management/role-assign" element={<PrivateRoute roles={["super_admin"]}><RoleAssign /></PrivateRoute>} />
+        <Route path="/user-management/reset-authenticator" element={<PrivateRoute roles={["super_admin"]}><ResetAuthenticator /></PrivateRoute>} />
 
        {/* New Booking */}
         <Route path="/new-booking/hotel" element={<PrivateRoute><HotelSearch /></PrivateRoute>} /> 
@@ -789,6 +792,7 @@ export default function App() {
         <Route path="/restaurant-extranet/gallery" element={<PrivateRoute roles={["restaurant_extranet"]}><RestaurantExtranetGallery /></PrivateRoute>} />
         <Route path="/restaurant-extranet/profile" element={<RestaurantExtranetProfile />} />
         <Route path="/restaurant-extranet/profile/edit" element={<RestaurantExtranetProfileEdit />} />
+        <Route path="/restaurant-extranet/two-factor-authentication" element={<PrivateRoute roles={["restaurant_extranet"]}><RestaurantExtranetTwoFactorAuth /></PrivateRoute>} />
 
         {/* Honeymoon Package Module */}
         <Route path="/honeymoon/register" element={<PrivateRoute><HoneymoonRegistration /></PrivateRoute>} />

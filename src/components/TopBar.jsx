@@ -56,6 +56,7 @@ import { toast } from "react-hot-toast";
 import { ContactPanel } from "./FooterLegalLinks";
 import NotificationBell from "./NotificationBell";
 import { getUserRole, getCurrentActiveRole, getUserName, clearAuthSession } from "../utils/authSession";
+import { canUseAuthenticator } from "../utils/twoFactorAccess";
 
 export default function TopBar() {
   const location = useLocation();
@@ -914,14 +915,13 @@ export default function TopBar() {
         <FaKey className="me-2" />
         Change Password
       </Dropdown.Item>
-      {/* Agents and admins only: they are the logins challenged for a second
-          factor, so showing this to a staff/extranet user would offer them a
-          setting that never takes effect. The route and the backend endpoints
-          enforce the same restriction. */}
-      {["agent", "admin", "super_admin"].includes(currentRole) && (
+      {/* Every login except super admins, who are never asked for an
+          authenticator code. The page and the backend endpoints enforce the
+          same restriction. */}
+      {canUseAuthenticator() && (
         <>
           <Dropdown.Divider />
-          <Dropdown.Item href="two-factor-authentication">
+          <Dropdown.Item href="/two-factor-authentication">
             <FaShieldAlt className="me-2" />
             Two-Factor Authentication
           </Dropdown.Item>

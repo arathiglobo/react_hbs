@@ -416,6 +416,7 @@ export function buildSidebarItems({ currentRole, hotelId, dashboardPath }) {
         { label: "Login Logs",       to: "/user-management/login-logs" },
         { label: "Activity Logs",    to: "/user-management/activity-logs" },
         { label: "Role Assign",      to: "/user-management/role-assign" },
+        { label: "Reset Authenticator", to: "/user-management/reset-authenticator" },
         { label: "Admin Management", to: "/super-admin/admins" },
       ],
     },

@@ -12,6 +12,7 @@ import {
   FaImages,
   FaClipboardList,
   FaUserCog,
+  FaShieldAlt,
 } from "react-icons/fa";
 
 /**
@@ -38,6 +39,7 @@ const NAV = [
   { to: "/restaurant-extranet/calendar",     label: "Calendar",     Icon: FaCalendarAlt },
   { to: "/restaurant-extranet/gallery",      label: "Gallery",      Icon: FaImages },
   { to: "/restaurant-extranet/profile",      label: "My Profile",   Icon: FaUserCog },
+  { to: "/restaurant-extranet/two-factor-authentication", label: "Two-Factor Authentication", Icon: FaShieldAlt },
 ];
 
 const RestaurantExtranetLayout = ({ children, title, subtitle }) => {

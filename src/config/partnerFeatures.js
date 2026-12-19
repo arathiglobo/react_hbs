@@ -390,6 +390,7 @@ export const PARTNER_COMMON_ROUTES = [
   "/dmcDashboard",
   "/view-profile",
   "/change-password",
+  "/two-factor-authentication",
   "/log-out",
   "/select-userRole",
   "/landingPage",

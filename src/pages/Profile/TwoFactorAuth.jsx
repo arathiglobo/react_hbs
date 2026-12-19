@@ -1,10 +1,30 @@
 import React, { useEffect, useState } from "react";
+import { Navigate } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import { Form, Button, Card, Alert, Badge, Spinner } from "react-bootstrap";
 import Swal from "sweetalert2";
 import { toast } from "react-hot-toast";
 import axiosInstance from "../../components/AxiosInstance";
+import { canUseAuthenticator } from "../../utils/twoFactorAccess";
+
+/** The main app's TopBar + Sidebar around the page. */
+const AppShell = ({ children }) => (
+  <div className="min-vh-100 bg-light d-flex flex-column">
+    <TopBar />
+
+    <div className="d-flex flex-grow-1">
+      <Sidebar />
+
+      <main
+        className="flex-grow-1 p-3"
+        style={{ minWidth: 0, overflowX: "hidden" }}
+      >
+        {children}
+      </main>
+    </div>
+  </div>
+);
 
 /**
  * Self-service management of the TOTP second factor (Google Authenticator), multi-device.
@@ -22,8 +42,10 @@ import axiosInstance from "../../components/AxiosInstance";
  *
  * Errors return 400 (never 401/403), so they land inline instead of tripping
  * the axios session-expired flow.
+ *
+ * `Shell` is the layout around the page; the restaurant portal passes its own.
  */
-const TwoFactorAuth = () => {
+const TwoFactorAuthSettings = ({ Shell }) => {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -324,16 +346,7 @@ const TwoFactorAuth = () => {
   const devices = status?.devices || [];
 
   return (
-    <div className="min-vh-100 bg-light d-flex flex-column">
-      <TopBar />
-
-      <div className="d-flex flex-grow-1">
-        <Sidebar />
-
-        <main
-          className="flex-grow-1 p-3"
-          style={{ minWidth: 0, overflowX: "hidden" }}
-        >
+    <Shell>
           <div className="container mt-5 d-flex justify-content-center">
             <Card
               className="p-4 shadow-sm rounded-4 w-100"
@@ -866,10 +879,16 @@ const TwoFactorAuth = () => {
               )}
             </Card>
           </div>
-        </main>
-      </div>
-    </div>
+    </Shell>
   );
 };
+
+/** Super admins don't use the authenticator, so a typed or saved link sends them home. */
+const TwoFactorAuth = ({ Shell = AppShell }) =>
+  canUseAuthenticator() ? (
+    <TwoFactorAuthSettings Shell={Shell} />
+  ) : (
+    <Navigate to="/superAdminDashboard" replace />
+  );
 
 export default TwoFactorAuth;
