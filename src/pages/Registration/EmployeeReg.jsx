@@ -12,6 +12,7 @@ import {
 import Sidebar from "../../components/Sidebar";
 import Topbar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
+import useCompanyChoice from "../../components/useCompanyChoice"; // SAAS-TENANT-BATCH4B
 import axios from "axios";
 import { toast } from "react-hot-toast";
 import Swal from "sweetalert2";
@@ -177,6 +178,7 @@ const SearchableSelect = ({
 
 const EmployeeReg = () => {
   const navigate = useNavigate();
+  const { withCompany, companyModal } = useCompanyChoice({ text: "The new employee will belong to the company selected here." });
   const [items, setItems] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -555,15 +557,18 @@ const EmployeeReg = () => {
       }
 
       console.log("FormData payload prepared");
-      const employeeSaveResponse = await axiosInstance.post(
+      // SAAS-TENANT-BATCH4B: a platform administrator names the company when the server asks
+      const employeeSaveResponse = await withCompany((companyProfileId) => axiosInstance.post(
         "/api/employee/register",
         formDataPayload,
         {
+          params: companyProfileId ? { companyProfileId } : undefined,
           headers: {
             'Content-Type': 'multipart/form-data',
           },
         }
-      );
+      ));
+      if (!employeeSaveResponse) return; // the company window was closed; the form stays open
 
       if (employeeSaveResponse.data !== 0) {
         toast.success("Employee added Successfully!");
@@ -1912,6 +1917,7 @@ const EmployeeReg = () => {
               </Button>
             </Modal.Footer>
           </Modal>
+          {companyModal}
         </main>
       </div>
     </div>

@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { FaBullhorn, FaFileAlt, FaImages, FaRobot, FaTags, FaUser } from "react-icons/fa";
 import axiosInstance from "./AxiosInstance";
+import useSaasModule from "../hooks/useSaasModule";
 import { isAgentComingSoon, COMING_SOON_TITLE } from "../config/agentComingSoon";
 import { isPartnerRole } from "../config/partnerFeatures";
 import PartnerSidebar from "./PartnerSidebar";
@@ -104,6 +105,7 @@ function SubmenuPendingBadge({ count }) {
 }
 
 export default function Sidebar() {
+  const saasModule = useSaasModule(); // SAAS-SUBSCRIPTION
   const [show, setShow] = useState(false);
   const handleClose = () => setShow(false);
   const [openGroups, setOpenGroups] = useState({});
@@ -362,7 +364,10 @@ export default function Sidebar() {
     labelForDashboard = "Hotel Dashboard";
   }
 
-  const items = buildSidebarItems({ currentRole, hotelId, dashboardPath });
+  // SAAS-SUBSCRIPTION: its entries show only while the module is on
+  const items = buildSidebarItems({ currentRole, hotelId, dashboardPath }).filter(
+    (i) => !i.saas || (saasModule.enabled && !(["top_billing", "top_company_settings"].includes(i.code) && saasModule.platform)),
+  );
 
   return renderSidebar({
     items,
@@ -418,6 +423,32 @@ export function buildSidebarItems({ currentRole, hotelId, dashboardPath }) {
         { label: "Role Assign",      to: "/user-management/role-assign" },
         { label: "Admin Management", to: "/super-admin/admins" },
       ],
+    },
+    {
+      code: "top_saas",
+      saas: true, // SAAS-SUBSCRIPTION
+      label: "Companies & Plans",
+      roles: ["super_admin"],
+      children: [
+        { label: "Companies", to: "/saas/companies" },
+        { label: "Plans", to: "/saas/plans" },
+        { label: "Billing and payments", to: "/saas/billing" },
+        { label: "Settings", to: "/saas/settings" },
+      ],
+    },
+    {
+      code: "top_billing",
+      saas: true,
+      label: "Billing",
+      to: "/billing",
+      roles: ["admin"],
+    },
+    {
+      code: "top_company_settings",
+      saas: true,
+      label: "Company Settings",
+      to: "/company-settings",
+      roles: ["admin"],
     },
     {
       code: "top_manage_masters",
@@ -1120,7 +1151,8 @@ export function sidebarMenuCodesForRole(role) {
       visit(allowedKids);
     });
   };
-  visit(buildSidebarItems({ currentRole: role, hotelId: null, dashboardPath: "/" }));
+  // SAAS-SUBSCRIPTION: its entries follow the module switch and cannot be hidden per role
+  visit(buildSidebarItems({ currentRole: role, hotelId: null, dashboardPath: "/" }).filter((i) => !i.saas));
   return codes;
 }
 

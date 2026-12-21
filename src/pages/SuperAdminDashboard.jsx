@@ -6,6 +6,7 @@ import RegionalClock from '../components/RegionalClock';
 import LineChart from '../components/LineChart';
 import BarChart from '../components/BarChart';
 import axiosInstance from '../components/AxiosInstance';
+import useSaasModule from '../hooks/useSaasModule';
 import { Icon, formatNumber, DashboardFooter } from './dashboardSkin';
 import { Collapse } from 'react-bootstrap';
 import { FaChartLine, FaChevronDown } from 'react-icons/fa';
@@ -77,6 +78,7 @@ function GovernanceCard({ icon, title, desc, to, onNavigate }) {
 
 export default function SuperAdminDashboard() {
   const navigate = useNavigate();
+  const saas = useSaasModule();
   const [stat, setStat] = useState(DEFAULT_DASHBOARD);
   const [loading, setLoading] = useState(true);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
@@ -138,6 +140,10 @@ export default function SuperAdminDashboard() {
     { icon: 'calendar', title: 'Login Audit',        desc: 'Recent authentications across every user.',      to: '/user-management/login-logs' },
     { icon: 'list',     title: 'Activity Logs',      desc: 'What each user did, when, from which IP and place.', to: '/user-management/activity-logs' },
   ];
+
+  if (saas.enabled) { // SAAS-SUBSCRIPTION
+    governance.push({ icon: 'account', title: 'Companies and Plans', desc: 'Companies, subscriptions, invoices and payments.', to: '/saas/companies' });
+  }
 
   return (
     <div className="adm-shell">

@@ -17,6 +17,7 @@ import {
 import Sidebar from "../components/Sidebar";
 import TopBar from "../components/TopBar";
 import axiosInstance from "../components/AxiosInstance";
+import ChooseCompanyModal, { needsCompanyChoice } from "../components/ChooseCompanyModal";
 import toast from "react-hot-toast";
 import { formatDateTimeDisplay } from "../utils/dateUtils";
 
@@ -85,6 +86,7 @@ export default function AgentApprovalDetail() {
   // Reject confirmation modal — remarks are mandatory before the rejection
   // is actually submitted.
   const [showRejectModal, setShowRejectModal] = useState(false);
+  const [showCompanyModal, setShowCompanyModal] = useState(false); // SAAS-TENANT-BATCH4A
   const [rejectRemarks, setRejectRemarks] = useState("");
 
   const fetchDetail = async () => {
@@ -116,10 +118,14 @@ export default function AgentApprovalDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const handleApprove = async () => {
+  // SAAS-TENANT-BATCH4A: companyId comes from ChooseCompanyModal; a button click passes its event instead.
+  const handleApprove = async (companyId) => {
+    const company =
+      typeof companyId === "string" && companyId ? `?companyProfileId=${encodeURIComponent(companyId)}` : "";
     try {
       setActionLoading("approve");
-      await axiosInstance.put(`/api/agent-external-register/${id}/approve`);
+      await axiosInstance.put(`/api/agent-external-register/${id}/approve${company}`);
+      setShowCompanyModal(false);
       // The backend emails the official approval notice to the agent as part
       // of this call (async, best-effort) — surfaced here so the admin knows.
       toast.success("Agent approved. They can now log in — approval email sent.");
@@ -144,6 +150,10 @@ export default function AgentApprovalDetail() {
       // admin at least sees the status flip on this page.
       fetchDetail();
     } catch (err) {
+      if (needsCompanyChoice(err) && !company) {
+        setShowCompanyModal(true);
+        return;
+      }
       toast.error(err?.response?.data?.message || "Approval failed.");
     } finally {
       setActionLoading(null);
@@ -507,6 +517,13 @@ export default function AgentApprovalDetail() {
               </Button>
             </Modal.Footer>
           </Modal>
+
+          <ChooseCompanyModal
+            show={showCompanyModal}
+            busy={actionLoading === "approve"}
+            onClose={() => setShowCompanyModal(false)}
+            onConfirm={handleApprove}
+          />
         </main>
       </div>
     </div>

@@ -13,6 +13,7 @@ import {
 import Select from "react-select";
 import Sidebar from "../components/Sidebar";
 import Topbar from "../components/TopBar";
+import { useSearchParams } from "react-router-dom";
 import axiosInstance from "../components/AxiosInstance";
 import { toast } from "react-hot-toast";
 import Swal from "sweetalert2";
@@ -447,6 +448,16 @@ export default function CompanyProfile() {
     fetchSuppliers();
     fetchCompanyList();
   }, []);
+
+  // SAAS-SUBSCRIPTION: "Edit profile" on a company's subscription page
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const id = searchParams.get("edit");
+    if (id) {
+      openEdit({ companyProfileId: id });
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (searchTimeout) clearTimeout(searchTimeout);

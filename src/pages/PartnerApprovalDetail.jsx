@@ -21,6 +21,7 @@ import {
 import Sidebar from "../components/Sidebar";
 import TopBar from "../components/TopBar";
 import axiosInstance from "../components/AxiosInstance";
+import ChooseCompanyModal, { needsCompanyChoice } from "../components/ChooseCompanyModal";
 import toast from "react-hot-toast";
 import { formatDateTimeDisplay } from "../utils/dateUtils";
 
@@ -97,6 +98,7 @@ export default function PartnerApprovalDetail() {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(null);
   const [showRejectModal, setShowRejectModal] = useState(false);
+  const [showCompanyModal, setShowCompanyModal] = useState(false); // SAAS-TENANT-BATCH4A
   const [rejectRemarks, setRejectRemarks] = useState("");
 
   const fetchDetail = async () => {
@@ -162,21 +164,29 @@ export default function PartnerApprovalDetail() {
       return next;
     });
 
-  const handleApprove = async () => {
+  // SAAS-TENANT-BATCH4A: companyId comes from ChooseCompanyModal; a button click passes its event instead.
+  const handleApprove = async (companyId) => {
+    const company =
+      typeof companyId === "string" && companyId ? `?companyProfileId=${encodeURIComponent(companyId)}` : "";
     if (selectedCodes.length === 0) {
       toast.error("Select at least one feature to approve.");
       return;
     }
     try {
       setActionLoading("approve");
-      await axiosInstance.put(`/api/partner-external-register/${id}/approve`, {
+      await axiosInstance.put(`/api/partner-external-register/${id}/approve${company}`, {
         approvedFeatureCodes: selectedCodes,
       });
+      setShowCompanyModal(false);
       toast.success(
         `${reg?.partnerType === "DMC" ? "DMC" : "Supplier"} approved with ${selectedCodes.length} feature${selectedCodes.length === 1 ? "" : "s"} — approval email sent.`,
       );
       fetchDetail();
     } catch (err) {
+      if (needsCompanyChoice(err) && !company) {
+        setShowCompanyModal(true);
+        return;
+      }
       toast.error(err?.response?.data?.message || "Approval failed.");
     } finally {
       setActionLoading(null);
@@ -569,6 +579,13 @@ export default function PartnerApprovalDetail() {
               </Button>
             </Modal.Footer>
           </Modal>
+
+          <ChooseCompanyModal
+            show={showCompanyModal}
+            busy={actionLoading === "approve"}
+            onClose={() => setShowCompanyModal(false)}
+            onConfirm={handleApprove}
+          />
         </main>
       </div>
     </div>

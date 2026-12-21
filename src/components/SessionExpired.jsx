@@ -43,3 +43,33 @@ export const showAccountInactiveAlert = () => {
     window.location.href = "/login";
   });
 };
+
+// Phase 2 company isolation: the backend adds a `code` to its 403 body
+// (TenantAccessDeniedException). Only sent when hbs.tenant.enforce=true.
+export const TENANT_CODE_PREFIX = "TENANT_";
+
+export const tenantErrorCode = (error) => {
+  if (error?.response?.status !== 403) return null;
+  const code = error?.response?.data?.code;
+  return typeof code === "string" && code.startsWith(TENANT_CODE_PREFIX) ? code : null;
+};
+
+// The company is suspended or the login has no company: no screen will work,
+// so sign out with the backend's reason (plain text, not HTML).
+export const isTenantBlockedCode = (code) =>
+  code === "TENANT_SUSPENDED" || code === "TENANT_NOT_LINKED";
+
+export const showTenantBlockedAlert = (message) => {
+  Swal.fire({
+    title: "Access Unavailable",
+    text:
+      typeof message === "string" && message
+        ? message
+        : "Your company's access is not available. Please contact the administrator.",
+    icon: "error",
+    confirmButtonText: "OK",
+  }).then(() => {
+    clearAuthStorage();
+    window.location.href = "/login";
+  });
+};

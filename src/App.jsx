@@ -21,6 +21,16 @@ import SuperAdminDashboard from "./pages/SuperAdminDashboard";
 import StaffDashboard from "./pages/StaffDashboard";
 import LandingPage from "./pages/LandingPage";
 import { Toaster } from "react-hot-toast";
+// SAAS-SUBSCRIPTION
+import SubscriptionBanner from "./components/SubscriptionBanner";
+import SaasCompanies from "./pages/saas/SaasCompanies";
+import SaasCompany from "./pages/saas/SaasCompany";
+import SaasPlans from "./pages/saas/SaasPlans";
+import SaasSettings from "./pages/saas/SaasSettings";
+import SaasNewCompany from "./pages/saas/SaasNewCompany";
+import SaasBilling from "./pages/saas/SaasBilling";
+import CompanySettings from "./pages/saas/CompanySettings";
+import Billing from "./pages/saas/Billing";
 import Designations from "./pages/master/Designation";
 import HotelSearch from "./pages/HotelSearch";
 import HotelSearch24Hour from "./pages/HotelSearch24Hour";
@@ -362,6 +372,7 @@ import PartnerDashboard from "./pages/PartnerDashboard";
 export default function App() {
   return (
     <div>
+      <SubscriptionBanner />
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<Login />} />
@@ -547,6 +558,15 @@ export default function App() {
         {/* Super Admin — bind ADMIN logins to a company. Agents the admin
             creates inherit the company on their own UserAccount, driving
             the per-company supplier restriction at hotel-search time. */}
+        {/* SAAS-SUBSCRIPTION: the server answers 404 while the module is off */}
+        <Route path="/saas/companies" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasCompanies /></PrivateRoute>} />
+        <Route path="/saas/companies/new" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasNewCompany /></PrivateRoute>} />
+        <Route path="/saas/billing" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasBilling /></PrivateRoute>} />
+        <Route path="/company-settings" element={<PrivateRoute roles={["admin"]}><CompanySettings /></PrivateRoute>} />
+        <Route path="/saas/companies/:id" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasCompany /></PrivateRoute>} />
+        <Route path="/saas/plans" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasPlans /></PrivateRoute>} />
+        <Route path="/saas/settings" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasSettings /></PrivateRoute>} />
+        <Route path="/billing" element={<PrivateRoute roles={["admin"]}><Billing /></PrivateRoute>} />
         <Route path="/super-admin/admins" element={<PrivateRoute roles={["super_admin"]}><AdminList /></PrivateRoute>} />
 
         {/* Admin — per-API on/off overlay + Test/Live credentials. The

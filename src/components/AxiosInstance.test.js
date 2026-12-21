@@ -16,6 +16,10 @@ jest.mock("./SessionExpired", () => ({
   // these tests use no such account.
   isAccountInactiveError: jest.fn(() => false),
   showAccountInactiveAlert: jest.fn(),
+  showTenantBlockedAlert: jest.fn(),
+  // The real company rules (TENANT_* answers).
+  tenantErrorCode: (e) => (e?.response?.status === 403 && /^TENANT_/.test(e.response.data?.code || "") ? e.response.data.code : null),
+  isTenantBlockedCode: (code) => code === "TENANT_SUSPENDED" || code === "TENANT_NOT_LINKED",
 }));
 
 const OLD = "expired-access-token"; // synthetic
@@ -153,4 +157,21 @@ describe("EV-AC-02 logout reaches the server with this tab's refresh cookie scop
     expect(header(sent, "Authorization")).toBe(`Bearer ${OLD}`);
     expect(sent.withCredentials).toBe(true);
   });
+});
+
+// SAAS-SUBSCRIPTION
+test("a read-only company stays signed in, is not refreshed, and the page is told why", async () => {
+  jest.clearAllMocks();
+  setAuthToken(NEW);
+  const refresh = jest.spyOn(axios, "post");
+  const told = jest.fn();
+  window.addEventListener("tenantReadOnly", (e) => told(e.detail));
+  axiosInstance.defaults.adapter = (config) => reply(config, 403, { code: "TENANT_READ_ONLY", message: "read-only" });
+
+  await expect(axiosInstance.post("/api/hotel-booking/create", {})).rejects.toBeTruthy();
+
+  expect(told).toHaveBeenCalledWith("read-only");
+  expect(refresh).not.toHaveBeenCalled();
+  expect(clearAuthStorage).not.toHaveBeenCalled();
+  expect(getAuthToken()).toBe(NEW);
 });

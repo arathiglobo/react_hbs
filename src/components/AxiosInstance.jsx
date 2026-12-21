@@ -4,6 +4,9 @@ import {
   clearAuthStorage,
   isAccountInactiveError,
   showAccountInactiveAlert,
+  tenantErrorCode,
+  isTenantBlockedCode,
+  showTenantBlockedAlert,
 } from "./SessionExpired";
 import { getAuthToken, setAuthToken, TAB_SESSION_HEADER, getTabSessionId } from "../utils/authSession";
 import { CLIENT_LOCATION_HEADER, getClientLocationHeader } from "../utils/geoLocation";
@@ -84,6 +87,23 @@ axiosInstance.interceptors.response.use(
     if (!isLoginRequest && error.response?.status === 403 && isAccountInactiveError(error)) {
       clearAuthStorage();
       showAccountInactiveAlert();
+      return Promise.reject(error);
+    }
+
+    // Phase 2 company isolation: a 403 carrying a TENANT_* code is a real
+    // "not your company" answer, not an expired token, so it skips the silent
+    // refresh below and goes straight to the page. A suspended / unlinked
+    // company signs out with the reason. The backend only sends these codes
+    // while hbs.tenant.enforce=true; every other 401 / 403 is handled as before.
+    const tenantCode = isLoginRequest ? null : tenantErrorCode(error);
+    if (tenantCode) {
+      if (isTenantBlockedCode(tenantCode)) {
+        clearAuthStorage();
+        showTenantBlockedAlert(error.response?.data?.message);
+      } else if (tenantCode === "TENANT_READ_ONLY") {
+        // SAAS-SUBSCRIPTION: stays signed in; SubscriptionBanner shows why nothing was saved
+        window.dispatchEvent(new CustomEvent("tenantReadOnly", { detail: error.response?.data?.message }));
+      }
       return Promise.reject(error);
     }
 
