@@ -59,6 +59,11 @@ import {
   buildInhouseMultiBookingData,
 } from "../utils/inhouseBookingData";
 import { stripSupplierSuffix } from "../utils/supplierDisplay";
+import AddToQuotationButton from "../components/quotation/AddToQuotationButton";
+import QuotationPurposeNote from "../components/quotation/QuotationPurposeNote";
+import useQuotationPicker from "../hooks/useQuotationPicker";
+import { inhouseQuotationExtras } from "../utils/quotationCart";
+import { buildQuotationRequest } from "../utils/quotationItem";
 
 /**
  * Whether a hotel block of /api/hotel-rooms/search belongs to the supplier
@@ -903,6 +908,29 @@ const RoomList = ({ force24Hour = false, religiousMode = false } = {}) => {
     maxCancellationNights,
   );
 
+  // "Add to Quotation": the picked rate(s) exactly as this page shows them.
+  const quotationPicker = useQuotationPicker(roomData);
+  const quotationRequest = (rates, hotel) => async ({ ageSeconds }) => {
+    const { payload, meta } = roomData;
+    const inhouse = Number(payload.apiId) === 1;
+    const extras = inhouse ? await inhouseQuotationExtras(hotel.hotelId) : {};
+    return buildQuotationRequest({
+      rates,
+      hotel: hotel.cancellationPolicies?.length
+        ? hotel
+        : { ...hotel, cancellationPolicies: extras.cancellationPolicies },
+      apiId: payload.apiId,
+      payload,
+      meta,
+      currency: displayCurrency,
+      route: window.location.pathname,
+      ageSeconds,
+      inhouseDeadline: inhouse ? inhouseDeadline : null,
+      notes: extras.notes,
+      terms: extras.terms,
+    });
+  };
+
   // Second useEffect to fetch policy details when roomData is available
   useEffect(() => {
     const fetchInhousePolicyDetails = async () => {
@@ -1152,6 +1180,7 @@ const RoomList = ({ force24Hour = false, religiousMode = false } = {}) => {
                 {force24Hour ? "24 Hours" : "Accommodation"}
               </h3>
             </div>
+            <QuotationPurposeNote purpose={quotationPicker.purpose} multiRoom={isMultiRoom} />
             {/* Top toolbar: Back to Search + agent balance */}
             <div className="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
               <Button
@@ -1918,6 +1947,14 @@ const RoomList = ({ force24Hour = false, religiousMode = false } = {}) => {
                                         View Details / Select
                                       </Button>
                                     )}
+                                    {!isMultiRoom && (
+                                      <AddToQuotationButton
+                                        picker={quotationPicker}
+                                        itemKey={rate}
+                                        build={quotationRequest([rate], hotel)}
+                                        className="qpdf-rate-btn w-100 mb-1"
+                                      />
+                                    )}
                                   </Card.Body>
                                 ) : (
                                   <Card.Body className={isMultiRoom ? "p-2 d-flex flex-row align-items-center gap-2 flex-wrap flex-md-nowrap" : "p-3 py-2 d-flex flex-row align-items-center gap-3 flex-wrap flex-md-nowrap"}>
@@ -2050,7 +2087,7 @@ const RoomList = ({ force24Hour = false, religiousMode = false } = {}) => {
                                     </div>
 
                                     {!isMultiRoom && (
-                                      <div className="flex-shrink-0">
+                                      <div className="flex-shrink-0 d-flex flex-column gap-2">
                                         <Button
                                           variant="primary"
                                           className="book-now-btn px-3 py-2"
@@ -2060,6 +2097,12 @@ const RoomList = ({ force24Hour = false, religiousMode = false } = {}) => {
                                           <FaMoneyBillWave className="me-2" />
                                           View Details
                                         </Button>
+                                        <AddToQuotationButton
+                                          picker={quotationPicker}
+                                          itemKey={rate}
+                                          build={quotationRequest([rate], hotel)}
+                                          className="qpdf-rate-btn"
+                                        />
                                       </div>
                                     )}
                                   </Card.Body>
@@ -2224,6 +2267,17 @@ const RoomList = ({ force24Hour = false, religiousMode = false } = {}) => {
                         </div>
                       </div>
                     </div>
+                    <AddToQuotationButton
+                      picker={quotationPicker}
+                      itemKey="all-rooms"
+                      build={quotationRequest(
+                        selectedRooms.map((r) => r.selectedRate),
+                        roomData.hotels[0],
+                      )}
+                      size="lg"
+                      disabled={!allRoomsSelected}
+                      className="flex-shrink-0"
+                    />
                     <Button
                       variant={done ? "success" : "primary"}
                       size="lg"

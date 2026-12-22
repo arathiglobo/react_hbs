@@ -1,0 +1,133 @@
+/* Quotation PDF window (components/quotation). Page CSS is global, so every rule starts with qpdf-. */
+.qpdf-count {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #6c757d;
+}
+
+.qpdf-item {
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  margin-bottom: 0.75rem;
+  background: #fff;
+}
+
+.qpdf-item-stale {
+  background: #fffaf0;
+}
+
+.qpdf-item-main {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem;
+}
+
+.qpdf-item-photo {
+  width: 104px;
+  height: 84px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #f1f3f5;
+}
+
+.qpdf-item-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.qpdf-stars {
+  margin-left: 0.5rem;
+  font-size: 0.8rem;
+  color: #b7791f;
+  white-space: nowrap;
+}
+
+.qpdf-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1rem;
+  margin-top: 0.25rem;
+}
+
+.qpdf-item-price {
+  flex-shrink: 0;
+  max-width: 190px;
+  text-align: right;
+}
+
+.qpdf-stale-note {
+  padding: 0.4rem 0.75rem;
+  color: #7a5a00;
+  background: #fff3cd;
+}
+
+.qpdf-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.35rem 0.75rem;
+  border-top: 1px solid #eceff1;
+}
+
+.qpdf-item-actions .btn-link {
+  padding-left: 0;
+  text-decoration: none;
+}
+
+.qpdf-panel {
+  padding: 0.75rem;
+  border-top: 1px solid #eceff1;
+  background: #fafbfc;
+  overflow-wrap: anywhere;
+}
+
+.qpdf-panel h6 {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.qpdf-room-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.qpdf-room-row > strong {
+  padding-bottom: 0.35rem;
+}
+
+@media (max-width: 575.98px) {
+  .qpdf-item-main {
+    flex-wrap: wrap;
+  }
+
+  .qpdf-item-photo {
+    width: 72px;
+    height: 60px;
+  }
+
+  .qpdf-item-price {
+    max-width: none;
+    width: 100%;
+    text-align: left;
+  }
+}
+
+/* "Add to Quotation" under a rate's View Details button (.book-now-btn): same text, corners and height. */
+.qpdf-rate-btn {
+  padding: calc(0.5rem - 1px) 1rem;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+/* Grid view: the full-width button there is a little taller. */
+.qpdf-rate-btn.w-100 {
+  padding-top: calc(0.65rem - 1px);
+  padding-bottom: calc(0.65rem - 1px);
+}

@@ -65,6 +65,11 @@ import CancellationSummary from "../components/roomlist/CancellationSummary";
 import HotelImportantInfo, { hasImportantInfo } from "../components/roomlist/HotelImportantInfo";
 import useRoomFilters from "../hooks/useRoomFilters";
 import { roomTypeNameForRate } from "../utils/mealPlanCategory";
+import AddToQuotationButton from "../components/quotation/AddToQuotationButton";
+import QuotationPurposeNote from "../components/quotation/QuotationPurposeNote";
+import useQuotationPicker from "../hooks/useQuotationPicker";
+import { inhouseQuotationExtras } from "../utils/quotationCart";
+import { buildQuotationRequest } from "../utils/quotationItem";
 import {
   GrnRefundBadge,
   GrnDeadlinePill,
@@ -1834,6 +1839,32 @@ const ExternalApiRoomList = () => {
     roomData?.payload?.checkInDate,
     inhouseMaxCancellationNights,
   );
+
+  // "Add to Quotation": the picked rate(s) exactly as this page shows them. Only
+  // what the search already returned is used; no supplier is asked again.
+  const quotationPicker = useQuotationPicker(roomData);
+  const quotationRequest = (rates) => async ({ ageSeconds }) => {
+    const block = blockOfRate(rates[0]);
+    const apiId = resolveApiId(block);
+    const inhouse = apiId === apiIdMapping.INHOUSE;
+    const extras = inhouse ? await inhouseQuotationExtras(inhouseLocalHotelId(block)) : {};
+    return buildQuotationRequest({
+      rates,
+      hotel: block?.cancellationPolicies?.length
+        ? block
+        : { ...block, cancellationPolicies: extras.cancellationPolicies },
+      apiId,
+      payload: inhouse ? inhousePayloadForBlock(block) : payloadForBlock(block),
+      searchPayload: roomData.payload,
+      meta: bookingHotelStaticData(block),
+      currency: displayCurrency,
+      route: window.location.pathname,
+      ageSeconds,
+      inhouseDeadline: inhouse ? inhouseDeadline : null,
+      notes: extras.notes,
+      terms: extras.terms,
+    });
+  };
   // Initialise one selection slot per requested room the first time (or
   // whenever the slot count changes). Preserves picks across filter /
   // view-mode toggles.
@@ -3822,6 +3853,8 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
               <h3 className="hs-page-heading-title">Accommodation</h3>
             </div>
 
+            <QuotationPurposeNote purpose={quotationPicker.purpose} multiRoom={isMultiRoom} />
+
             {/* Top toolbar: Back to Search + agent balance */}
             <div className="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
               <Button
@@ -5002,6 +5035,14 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                                     View Details / Select
                                                   </Button>
                                                 )}
+                                                {!isMultiRoom && (
+                                                  <AddToQuotationButton
+                                                    picker={quotationPicker}
+                                                    itemKey={rate}
+                                                    build={quotationRequest([rate])}
+                                                    className="qpdf-rate-btn w-100 mb-1"
+                                                  />
+                                                )}
                                               </Card.Body>
                                             ) : (
                                               <Card.Body className={isMultiRoom ? "p-2 d-flex flex-row align-items-center gap-2 flex-wrap flex-md-nowrap" : "p-3 py-2 d-flex flex-row align-items-center gap-3 flex-wrap flex-md-nowrap"}>
@@ -5151,7 +5192,7 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                                   className={
                                                     isMultiRoom
                                                       ? "flex-shrink-0 order-first ps-3"
-                                                      : "flex-shrink-0"
+                                                      : "flex-shrink-0 d-flex flex-column gap-2"
                                                   }
                                                   style={
                                                     isMultiRoom
@@ -5275,6 +5316,14 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                                                       <FaMoneyBillWave className="me-2" />
                                                       View Details
                                                     </Button>
+                                                  )}
+                                                  {!isMultiRoom && (
+                                                    <AddToQuotationButton
+                                                      picker={quotationPicker}
+                                                      itemKey={rate}
+                                                      build={quotationRequest([rate])}
+                                                      className="qpdf-rate-btn"
+                                                    />
                                                   )}
                                                 </div>
                                               </Card.Body>
@@ -5454,6 +5503,16 @@ if (currentApiId === apiIdMapping.RATEHAWK) {
                               </div>
                             </div>
                           </div>
+                          <AddToQuotationButton
+                            picker={quotationPicker}
+                            itemKey="all-rooms"
+                            build={quotationRequest(
+                              selectedRooms.map((r) => r.selectedRate),
+                            )}
+                            size="lg"
+                            disabled={!allRoomsSelected}
+                            className="flex-shrink-0"
+                          />
                           <Button
                             variant={done ? "success" : "primary"}
                             size="lg"

@@ -50,12 +50,15 @@ import {
   FaPrayingHands,
   FaShieldAlt,
   FaAddressCard,
+  FaFileInvoice,
   FaSlidersH,
 } from "react-icons/fa";
 import axiosInstance from "./AxiosInstance";
 import { toast } from "react-hot-toast";
 import { ContactPanel } from "./FooterLegalLinks";
 import NotificationBell from "./NotificationBell";
+import QuotationCartModal from "./quotation/QuotationCartModal";
+import useQuotationCount from "../hooks/useQuotationCount";
 import { getUserRole, getCurrentActiveRole, getUserName, clearAuthSession } from "../utils/authSession";
 import { canUseAuthenticator } from "../utils/twoFactorAccess";
 import { readSidebarCollapsed } from "../utils/pageLayoutRuntime";
@@ -89,6 +92,10 @@ export default function TopBar() {
   const showBackToDashboard =
     !!backToDashboardPath && location.pathname !== backToDashboardPath;
   const showNotificationBell = ["admin", "super_admin", "agent"].includes(currentRole);
+  // Hotel and restaurant extranet logins cannot search hotels, so have nothing to quote.
+  const showQuotation = !!currentRole && !["extranet", "restaurant_extranet"].includes(currentRole);
+  const quotationCount = useQuotationCount(showQuotation);
+  const [showQuotationModal, setShowQuotationModal] = useState(false);
 
   // Clicking the Globosoft brand mark opens this accordion for agent logins
   // only — same Quick Actions tile set as AgentDashboard.jsx's bookingActions,
@@ -869,6 +876,31 @@ export default function TopBar() {
     <FaAddressCard size={20} />
   </Button>
 
+  {/* Quotation PDF — hotels picked to quote. The window is mounted outside <Navbar>
+      below and, beside the alerts bell, a phone shows this in the profile menu:
+      both as for Contact Details. */}
+  {showQuotation && (
+    <Button
+      variant="link"
+      className={`position-relative text-dark text-decoration-none p-0 align-items-center ${showNotificationBell ? "d-none d-sm-flex" : "d-flex"}`}
+      onClick={() => setShowQuotationModal(true)}
+      style={{ border: "none", background: "none", minWidth: "auto" }}
+      aria-label={quotationCount > 0 ? `Quotation PDF, ${quotationCount} hotels` : "Quotation PDF"}
+      title="Quotation PDF"
+    >
+      <FaFileInvoice size={20} />
+      {quotationCount > 0 && (
+        <Badge
+          bg="danger"
+          className="position-absolute top-0 start-100 translate-middle rounded-pill"
+          style={{ fontSize: "0.65rem", padding: "2px 6px" }}
+        >
+          {quotationCount}
+        </Badge>
+      )}
+    </Button>
+  )}
+
   {/* Cart Button — hidden in the v3 flow (no Redis cart there;
        selection is held in component state on /results) */}
   {sessionStorage.getItem("makePkgFlow") !== "v3" && (
@@ -909,6 +941,10 @@ export default function TopBar() {
           <Dropdown.Item className="d-sm-none" onClick={() => setShowContactModal(true)}>
             <FaAddressCard className="me-2" />
             Contact Details
+          </Dropdown.Item>
+          <Dropdown.Item className="d-sm-none" onClick={() => setShowQuotationModal(true)}>
+            <FaFileInvoice className="me-2" />
+            Quotation PDF{quotationCount > 0 ? ` (${quotationCount})` : ""}
           </Dropdown.Item>
           <Dropdown.Divider className="d-sm-none" />
         </>
@@ -1087,6 +1123,9 @@ export default function TopBar() {
         footer link uses, so both entry points open the exact same modal. */}
     {showContactModal && (
       <ContactPanel onClose={() => setShowContactModal(false)} />
+    )}
+    {showQuotationModal && (
+      <QuotationCartModal onClose={() => setShowQuotationModal(false)} />
     )}
     {showQuickActionsOnThisPage && showQuickActions && (
       <>
