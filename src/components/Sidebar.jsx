@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { Nav, Offcanvas } from "react-bootstrap";
 import { Link, useLocation } from "react-router-dom";
 import "./Sidebar.css";
@@ -30,6 +30,7 @@ import { isAgentComingSoon, COMING_SOON_TITLE } from "../config/agentComingSoon"
 import { isPartnerRole } from "../config/partnerFeatures";
 import PartnerSidebar from "./PartnerSidebar";
 import { getUserRole, getCurrentActiveRole, setCurrentActiveRole, getUserName } from "../utils/authSession";
+import { readSidebarCollapsed, subscribeSidebarCollapsed, writeSidebarCollapsed } from "../utils/pageLayoutRuntime";
 import useHiddenMenuCodes from "../hooks/useHiddenMenuCodes";
 
 
@@ -123,13 +124,13 @@ export default function Sidebar() {
   // Desktop sidebar collapse (remembered across reloads). When collapsed the
   // <aside> is removed so the page content reclaims the space, and a small
   // floating button restores it.
-  const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem("sidebarCollapsed") === "true",
-  );
+  const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
+  // Customize Page can open or close it while this page is on screen.
+  useLayoutEffect(() => subscribeSidebarCollapsed(setCollapsed), []);
   const toggleCollapsed = () => {
     setCollapsed((c) => {
       const next = !c;
-      localStorage.setItem("sidebarCollapsed", String(next));
+      writeSidebarCollapsed(next);
       return next;
     });
   };

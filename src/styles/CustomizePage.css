@@ -1,0 +1,147 @@
+/* Customize Page (components/customizePage/).
+   The first part acts on the pages, and only while <html> carries the matching
+   data-page-* attribute (utils/pageLayout.js): with default settings none of it
+   matches. !important because many pages set the padding, width or margin of
+   their <main> with an inline style or a Bootstrap utility.
+   Screen only, so printed invoices and vouchers are never affected. */
+
+@media screen {
+  #root main,
+  #root aside.sidebar ~ .flex-grow-1 {
+    --page-sidebar: 0px;
+    --page-side-cap: 20%;
+  }
+
+  html[data-page-padding] #root main,
+  html[data-page-padding] #root aside.sidebar ~ .flex-grow-1 {
+    padding: var(--page-padding) !important;
+  }
+
+  html[data-page-spacing] #root main,
+  html[data-page-spacing] #root aside.sidebar ~ .flex-grow-1 {
+    margin-top: var(--page-spacing-top) !important;
+    margin-bottom: var(--page-spacing-bottom) !important;
+  }
+
+  html[data-page-margins] #root main,
+  html[data-page-margins] #root aside.sidebar ~ .flex-grow-1 {
+    min-width: 0;
+    margin-left: min(var(--page-margin-left), var(--page-side-cap)) !important;
+    margin-right: min(var(--page-margin-right), var(--page-side-cap)) !important;
+  }
+
+  /* The side margins stay the smallest gap the content may keep, even while a
+     width limit is centering it: that is what the subtraction is for. */
+  html[data-page-width] #root main,
+  html[data-page-width] #root aside.sidebar ~ .flex-grow-1 {
+    min-width: 0;
+    max-width: min(
+      var(--page-width),
+      calc(
+        100% - var(--page-sidebar) - min(var(--page-margin-left, 0px), var(--page-side-cap)) -
+          min(var(--page-margin-right, 0px), var(--page-side-cap))
+      )
+    ) !important;
+  }
+
+  html[data-page-width="center"] #root main,
+  html[data-page-width="center"] #root aside.sidebar ~ .flex-grow-1 {
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+
+  html[data-page-width="left"] #root main,
+  html[data-page-width="left"] #root aside.sidebar ~ .flex-grow-1 {
+    margin-right: auto !important;
+  }
+
+  html[data-page-width="right"] #root main,
+  html[data-page-width="right"] #root aside.sidebar ~ .flex-grow-1 {
+    margin-left: auto !important;
+  }
+
+  html[data-page-content-only] #root .topbar,
+  html[data-page-content-only] #root aside.sidebar {
+    display: none !important;
+  }
+}
+
+/* .sidebar is 13rem wide, 12rem up to 1200px and gone below 992px (custom.scss). */
+@media screen and (min-width: 992px) {
+  html:not([data-page-content-only]) #root aside.sidebar ~ main,
+  html:not([data-page-content-only]) #root aside.sidebar ~ .flex-grow-1 {
+    --page-sidebar: 13rem;
+  }
+}
+
+/* 200px margins would leave nothing of a phone page. */
+@media screen and (max-width: 767.98px) {
+  #root main,
+  #root aside.sidebar ~ .flex-grow-1 {
+    --page-side-cap: 5%;
+  }
+}
+
+/* ── The page frame (a page size or scale is active) ─────────────────────── */
+.page-frame-host {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #e9ecef;
+}
+
+.page-frame-area {
+  position: absolute;
+  overflow: hidden;
+  background: #fff;
+}
+
+.page-frame-area.is-boxed {
+  box-shadow: 0 0 0 1px rgba(17, 19, 24, .12), 0 6px 18px rgba(17, 19, 24, .12);
+}
+
+.page-frame-area > iframe {
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+}
+
+.page-frame-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Opener for pages without a top bar, or with the menus hidden ─────────── */
+.customize-page-floating {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 1040;
+  display: flex;
+  gap: 6px;
+}
+
+/* ── Modal ───────────────────────────────────────────────────────────────── */
+.customize-page-preview {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 8px;
+  background: #e9ecef;
+}
+
+.customize-page-preview iframe {
+  pointer-events: none;
+}
+
+@media (min-width: 992px) {
+  .customize-page-preview-col {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+  }
+}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import {
   Navbar,
@@ -50,6 +50,7 @@ import {
   FaPrayingHands,
   FaShieldAlt,
   FaAddressCard,
+  FaSlidersH,
 } from "react-icons/fa";
 import axiosInstance from "./AxiosInstance";
 import { toast } from "react-hot-toast";
@@ -57,6 +58,8 @@ import { ContactPanel } from "./FooterLegalLinks";
 import NotificationBell from "./NotificationBell";
 import { getUserRole, getCurrentActiveRole, getUserName, clearAuthSession } from "../utils/authSession";
 import { canUseAuthenticator } from "../utils/twoFactorAccess";
+import { readSidebarCollapsed } from "../utils/pageLayoutRuntime";
+import { useCustomizePage } from "./customizePage/CustomizePageProvider";
 
 export default function TopBar() {
   const location = useLocation();
@@ -772,11 +775,7 @@ export default function TopBar() {
   // there is no persistent sidebar, so it stays visible to open the
   // offcanvas. Sidebar broadcasts sidebarCollapsedChange so we can track
   // the collapsed flag it owns.
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      localStorage.getItem("sidebarCollapsed") === "true",
-  );
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
   const [isDesktop, setIsDesktop] = useState(
     () => typeof window === "undefined" || window.innerWidth > 991,
   );
@@ -792,6 +791,9 @@ export default function TopBar() {
     };
   }, []);
   const showSidebarToggle = !isDesktop || sidebarCollapsed;
+
+  const { available: canCustomizePage, openCustomizePage, registerTopBar } = useCustomizePage();
+  useLayoutEffect(() => registerTopBar(), [registerTopBar]);
 
   return (
     <>
@@ -932,6 +934,15 @@ export default function TopBar() {
         <FaUser className="me-2" />
         View Profile
       </Dropdown.Item>
+      {canCustomizePage && (
+        <>
+          <Dropdown.Divider />
+          <Dropdown.Item onClick={openCustomizePage}>
+            <FaSlidersH className="me-2" />
+            Customize Page
+          </Dropdown.Item>
+        </>
+      )}
       <Dropdown.Divider />
       <Dropdown.Item onClick={handleLogout}>
         <FaSignOutAlt className="me-2" />
