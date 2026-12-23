@@ -15,6 +15,7 @@ import Sidebar from "../components/Sidebar";
 import Topbar from "../components/TopBar";
 import axiosInstance from "../components/AxiosInstance";
 import { toast } from "react-hot-toast";
+import Select, { createFilter } from "react-select";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { csvCell } from "../utils/csvSafe";
@@ -97,6 +98,61 @@ const COLUMN_WIDTHS = {
   action: "14%", // holds the two labelled action buttons
 };
 
+// The searchable Agent filter wears the page's own .form-select class (padding,
+// border, chevron) so it stays the same size as the date fields beside it;
+// these styles only lay out react-select's inner parts.
+const AGENT_SELECT_CLASS_NAMES = { control: () => "form-select" };
+const AGENT_SELECT_COMPONENTS = {
+  DropdownIndicator: null,
+  IndicatorSeparator: null,
+  LoadingIndicator: null,
+};
+const AGENT_SELECT_STYLES = {
+  control: (base, { isFocused }) => ({
+    display: "flex",
+    alignItems: "center",
+    cursor: "pointer",
+    ...(isFocused && {
+      borderColor: "var(--mt-red)",
+      boxShadow: "0 0 0 .2rem rgba(247, 94, 0, .14)",
+    }),
+  }),
+  valueContainer: (base) => ({ ...base, padding: 0 }),
+  input: (base) => ({ ...base, margin: 0, padding: 0, color: "inherit" }),
+  placeholder: (base) => ({ ...base, margin: 0, color: "inherit" }),
+  singleValue: (base) => ({ ...base, margin: 0, color: "inherit" }),
+  clearIndicator: (base) => ({ ...base, padding: "0 8px" }),
+  menuPortal: (base) => ({ ...base, zIndex: 9999 }),
+};
+const agentSelectTheme = (theme) => ({
+  ...theme,
+  colors: {
+    ...theme.colors,
+    primary: "var(--bs-primary)",
+    primary25: "rgba(247, 94, 0, .12)",
+    primary50: "rgba(247, 94, 0, .25)",
+  },
+});
+// Search by what is shown — name, city and country (the default also matches
+// the agent id).
+const agentSelectFilter = createFilter({
+  stringify: ({ label, data }) => `${label} ${data.location}`,
+});
+// List rows: name with "City, Country" underneath. Closed box: both on one
+// line, so the field keeps its height.
+const formatAgentOption = ({ label, location }, { context }) =>
+  context === "value" ? (
+    <span title={location ? `${label} - ${location}` : label}>
+      {label}
+      {location && <span className="text-muted small ms-2">{location}</span>}
+    </span>
+  ) : (
+    <>
+      <div>{label}</div>
+      {location && <div className="text-muted small">{location}</div>}
+    </>
+  );
+
 export default function Invoice() {
   const [invoiceList, setInvoiceList] = useState([]);
   // Starts true: the first fetch waits on the viewport measurement, and the
@@ -107,6 +163,7 @@ export default function Invoice() {
   const [toDate, setToDate] = useState("");
   const [agent, setAgent] = useState("");
   const [agents, setAgents] = useState([]);
+  const [agentsLoading, setAgentsLoading] = useState(false);
   const [showPdfModal, setShowPdfModal] = useState(false);
   const [pdfUrl, setPdfUrl] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -149,14 +206,48 @@ export default function Invoice() {
     : storedRoles.includes("AGENT") && !storedRoles.includes("ADMIN");
 
   const agentList = async () => {
+    if (agentsLoading || agents.length > 0) return;
+    setAgentsLoading(true);
     try {
-      const response = await axiosInstance.get("/api/agent");
+      const response = await axiosInstance.get("/api/agent", {
+        // The endpoint returns only the first 100 agents by default.
+        params: { limit: 10000 },
+      });
       setAgents(response.data || []);
     } catch (error) {
       console.log("error for agent axios list:", error);
       setAgents([]);
+    } finally {
+      setAgentsLoading(false);
     }
   };
+
+  // Agent filter options, A–Z by company name regardless of letter case; same
+  // names are then ordered by location. The city chosen on the agent's
+  // registration form is stored as its province, so provinceName is the city
+  // (placeName is an optional area inside it).
+  const agentOptions = useMemo(
+    () =>
+      agents
+        .map((agentItem) => ({
+          value: String(agentItem.id),
+          label:
+            String(agentItem.companyName ?? "").trim() ||
+            `Agent #${agentItem.id}`,
+          location: [agentItem.provinceName, agentItem.countryName]
+            .map((part) => String(part ?? "").trim())
+            .filter(Boolean)
+            .join(", "),
+        }))
+        .sort(
+          (a, b) =>
+            a.label.localeCompare(b.label, undefined, {
+              sensitivity: "base",
+              numeric: true,
+            }) || a.location.localeCompare(b.location),
+        ),
+    [agents],
+  );
 
   const firstNonEmpty = (...values) =>
     values.find((value) => String(value ?? "").trim() !== "");
@@ -1031,18 +1122,31 @@ export default function Invoice() {
                         <Col md={3}>
                           <Form.Group controlId="invoiceAgent">
                             <Form.Label className="mb-1">Agent</Form.Label>
-                            <Form.Select
-                              value={agent}
-                              onChange={(e) => setAgent(e.target.value)}
+                            <Select
+                              inputId="invoiceAgent"
+                              placeholder="Select Agent"
+                              isClearable
+                              value={
+                                agentOptions.find(
+                                  (option) => option.value === agent,
+                                ) || null
+                              }
+                              options={agentOptions}
+                              onChange={(option) =>
+                                setAgent(option ? option.value : "")
+                              }
                               onFocus={agentList}
-                            >
-                              <option value="">Select Agent</option>
-                              {agents.map((agentItem) => (
-                                <option key={agentItem.id} value={agentItem.id}>
-                                  {agentItem.companyName}
-                                </option>
-                              ))}
-                            </Form.Select>
+                              isLoading={agentsLoading}
+                              filterOption={agentSelectFilter}
+                              formatOptionLabel={formatAgentOption}
+                              noOptionsMessage={() => "No agents found"}
+                              classNames={AGENT_SELECT_CLASS_NAMES}
+                              components={AGENT_SELECT_COMPONENTS}
+                              styles={AGENT_SELECT_STYLES}
+                              theme={agentSelectTheme}
+                              menuPortalTarget={document.body}
+                              menuPosition="fixed"
+                            />
                           </Form.Group>
                         </Col>
                       )}
