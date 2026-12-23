@@ -121,6 +121,33 @@ describe("Tax Invoice List — Print", () => {
     expect(body[500].slice(0, 4)).toEqual(["501", "Guest 501", "Agent", "BK501"]);
   });
 
+  it("Search keeps every booking type: the list and Print use the same source, with the criteria", async () => {
+    const from = document.getElementById("invoiceFromDate");
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    await act(async () => {
+      setValue.call(from, "2026-12-01");
+      from.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      container
+        .querySelector("form")
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flush();
+    await act(async () => printButton().click());
+    await flush();
+
+    const urls = axiosInstance.get.mock.calls.map(([url]) => url);
+    expect(urls).toContainEqual(
+      expect.stringMatching(/^\/api\/unified-bookings\/list\?fromDate=2026-12-01&page=0&size=\d+$/),
+    );
+    expect(urls.some((url) => url.includes("full-list"))).toBe(false);
+    expect(axiosInstance.get).toHaveBeenCalledWith(
+      "/api/unified-bookings/list",
+      expect.objectContaining({ params: { page: 0, size: 500, fromDate: "2026-12-01" } }),
+    );
+  });
+
   it("opens the PDF in the viewer with the print dialog requested", async () => {
     await act(async () => printButton().click());
     await flush();

@@ -475,7 +475,9 @@ const OfflineSearch = () => {
     setIsSubmitting(true);
 
     const payload = {
-      supplierMainBasicId: "0",
+      // "0" starts a new booking. After Modify Search the booking already
+      // exists: its own id updates it (always sending "0" made a duplicate).
+      supplierMainBasicId: mainBasicId ? String(mainBasicId) : "0",
       agentId: isSupplier ? null : formData.agentId?.value || "1",
       customerName: formData.customerName,
       trn: "",
@@ -516,19 +518,23 @@ const OfflineSearch = () => {
         payload
       );
 
-      if (response.data && response.data !== 0) {
-        toast.success("basic supplier details added successfully");
-        setMainBasicId(response.data); // Store the returned ID
-        setSavedInvoiceNo(formData.invoiceNo); // Keep the invoice number used for this booking
+      const savedId = response.data?.supplierMainBasicId;
+      if (savedId) {
+        toast.success(
+          mainBasicId ? "Booking details updated successfully" : "basic supplier details added successfully"
+        );
+        setMainBasicId(savedId); // Store the returned ID
+        // The number the server gave this booking — the one shown before
+        // saving may have gone to a booking someone else started meanwhile.
+        setSavedInvoiceNo(response.data.invoiceNumber);
         setIsEditingSearch(false); // collapse the criteria form into the summary strip
-        fetchNextInvoiceNumber(); // Get the next one for the next possible booking
         setErrors({});
       } else {
         toast.error("Failed to add supplier details");
       }
     } catch (error) {
       console.error("Error saving offline booking:", error);
-      toast.error("An error occurred while saving");
+      toast.error(error.response?.data?.message || "An error occurred while saving");
     } finally {
       setIsSubmitting(false);
     }
@@ -561,7 +567,7 @@ const OfflineSearch = () => {
   // (GET /api/v1/offline-booking/line/{id}), as the row doesn't hold every field.
   const [editingEntry, setEditingEntry] = useState(null);
 
-  // A new basic booking (Modify Search → ADD) starts with no line being edited.
+  // A newly created booking starts with no line being edited.
   useEffect(() => {
     setEditingEntry(null);
   }, [mainBasicId]);
@@ -631,6 +637,13 @@ const OfflineSearch = () => {
     if (blockSupplierBooking()) return;
     if (!mainBasicId) {
       toast.error("Please add basic details first");
+      return;
+    }
+    // Modify Search is still open: its changes are saved by Update only, so
+    // submitting now would lose them without a word.
+    if (isEditingSearch) {
+      toast.error("Click Update to save your Modify Search changes, then Submit");
+      window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
     if (supplierEntries.length === 0) {
@@ -885,7 +898,7 @@ const OfflineSearch = () => {
                         type="text"
                         className="form-control-premium"
                         name="invoiceNo"
-                        value={formData.invoiceNo}
+                        value={savedInvoiceNo || formData.invoiceNo}
                         onChange={handleInputChange}
                         placeholder="Invoice No"
                         readOnly
@@ -986,6 +999,8 @@ const OfflineSearch = () => {
                         <Spinner animation="border" size="sm" />
                         Processing...
                       </>
+                    ) : mainBasicId ? (
+                      "Update"
                     ) : (
                       "Add"
                     )}

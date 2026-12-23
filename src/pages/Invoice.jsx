@@ -252,15 +252,18 @@ export default function Invoice() {
     setIsLoading(true);
     setError("");
     try {
+      // Same source as the unfiltered list, so a search keeps every booking
+      // type (/api/bookings/full-list has hotel bookings only: offline, day
+      // stay, package … rows used to vanish on Search).
       const params = new URLSearchParams();
-      if (agent) params.append("agent", agent);
+      if (agent) params.append("agentId", agent);
       if (fromDate) params.append("fromDate", fromDate);
       if (toDate) params.append("toDate", toDate);
       params.append("page", String(pageNumber));
-      params.append("limit", String(itemsPerPage));
+      params.append("size", String(itemsPerPage));
 
       const response = await axiosInstance.get(
-        `/api/bookings/full-list?${params.toString()}`,
+        `/api/unified-bookings/list?${params.toString()}`,
       );
 
       if (response.data && response.data.success === false) {
@@ -530,28 +533,22 @@ export default function Invoice() {
     const rows = [];
 
     for (let page = 0; ; page++) {
-      let response;
+      const params = { page, size: EXPORT_PAGE_SIZE };
       if (query.filtered) {
-        const params = { page, limit: EXPORT_PAGE_SIZE };
-        if (query.agent) params.agent = query.agent;
+        if (query.agent) params.agentId = query.agent;
         if (query.fromDate) params.fromDate = query.fromDate;
         if (query.toDate) params.toDate = query.toDate;
-        response = await axiosInstance.get("/api/bookings/full-list", {
-          params,
-          timeout: 120000,
-        });
-        if (response.data && response.data.success === false) {
-          const failure = new Error(
-            response.data.message || "Failed to fetch bookings",
-          );
-          failure.response = response;
-          throw failure;
-        }
-      } else {
-        response = await axiosInstance.get("/api/unified-bookings/list", {
-          params: { page, size: EXPORT_PAGE_SIZE },
-          timeout: 120000,
-        });
+      }
+      const response = await axiosInstance.get("/api/unified-bookings/list", {
+        params,
+        timeout: 120000,
+      });
+      if (response.data && response.data.success === false) {
+        const failure = new Error(
+          response.data.message || "Failed to fetch bookings",
+        );
+        failure.response = response;
+        throw failure;
       }
 
       const data = response.data;
@@ -647,8 +644,7 @@ export default function Invoice() {
         blankIfDash(formatDateShort(invoice.checkOutDate)),
         hasAmount ? code : "",
         hasAmount ? value.toFixed(2) : "",
-        // Filtered list: confirmationCode; default list: referenceNumber
-        // (the same booking reference).
+        // The list sends the booking reference as referenceNumber.
         firstNonEmpty(invoice.confirmationCode, invoice.referenceNumber),
       ]
         .map(csvCell)
