@@ -26,6 +26,7 @@ import {
   isExactBookingDeadline,
   isExactDeadlinePassed,
 } from "../../utils/rateDeadline";
+import { grnBookedFreeUntil, grnBookedPolicyLines } from "../../utils/grnBookedPolicy";
 import {
   REFUND_FLEXIBLE,
   REFUND_NON_REFUNDABLE,
@@ -2191,7 +2192,8 @@ export default function BookingDetailedView() {
                       </div>
                       {/* GRN per-room cancellation policy saved at booking
                           time (bundled → same on every room; non-bundled →
-                          each room differs). Hidden when the room carries
+                          each room differs), worded to the Deadline Date
+                          above (grnBookedPolicy.js). Hidden when the room carries
                           none (all other suppliers / flows). */}
                       {(room.refundStatus ||
                         (Array.isArray(room.cancellationPolicyLines) &&
@@ -2214,10 +2216,10 @@ export default function BookingDetailedView() {
                           <div style={{ fontWeight: 600, marginBottom: 2 }}>
                             Cancellation policy: {roomRefundWords(room) || "—"}
                             {room.freeCancellationUntil
-                              ? ` · Free cancellation until ${room.freeCancellationUntil}`
+                              ? ` · Free cancellation until ${grnBookedFreeUntil(booking, room)}`
                               : ""}
                           </div>
-                          {(room.cancellationPolicyLines || []).map((line, li) => (
+                          {grnBookedPolicyLines(booking, room.cancellationPolicyLines).map((line, li) => (
                             <div key={li} style={{ whiteSpace: "pre-line" }}>
                               • {line}
                             </div>
@@ -2745,7 +2747,7 @@ export default function BookingDetailedView() {
                   >
                     {booking.cancellationPolicies &&
                     booking.cancellationPolicies.length > 0 ? (
-                      booking.cancellationPolicies.map((p, i) => (
+                      grnBookedPolicyLines(booking, booking.cancellationPolicies).map((p, i) => (
                         <p key={i} style={{ marginBottom: "4px" }}>
                           {p}
                         </p>
