@@ -450,8 +450,9 @@ export default function MeetAndSpaceBookingPage() {
       (s, a) => s + Number(a.totalPrice || 0),
       0
     );
-    const taxPercent = Number(space?.taxPercent || 0);
-    const taxAmount = ((subTotal + addonTotal) * taxPercent) / 100;
+    // No tax is charged. Only a booking made while it still was keeps the
+    // amount it was charged when it is edited.
+    const taxAmount = Number(editBooking?.taxAmount || 0);
     const totalAmount = subTotal + addonTotal + taxAmount;
     const amountPaidNum = Number(payment.amountPaid || 0);
     const balanceDue = Math.max(totalAmount - amountPaidNum, 0);
@@ -459,12 +460,11 @@ export default function MeetAndSpaceBookingPage() {
       hours,
       subTotal,
       addonTotal,
-      taxPercent,
       taxAmount,
       totalAmount,
       balanceDue,
     };
-  }, [criteria, addons, space, payment.amountPaid]);
+  }, [criteria, addons, editBooking, payment.amountPaid]);
 
   // ── Amenity selection helpers ───────────────────────────────────────
   // Toggles a checkbox bound to one of the space's pre-configured amenities.
@@ -630,7 +630,6 @@ export default function MeetAndSpaceBookingPage() {
         unitRate: criteria.unitRate,
         subTotal: pricing.subTotal,
         addonTotal: pricing.addonTotal,
-        taxPercent: pricing.taxPercent,
         taxAmount: pricing.taxAmount,
         discountAmount: 0,
         totalAmount: pricing.totalAmount,
@@ -1556,14 +1555,14 @@ export default function MeetAndSpaceBookingPage() {
                             </div>
                           </div>
                         )}
-                        <div className="hbp-summary-row">
-                          <div className="hbp-summary-label">
-                            Tax ({pricing.taxPercent}%)
+                        {pricing.taxAmount > 0 && (
+                          <div className="hbp-summary-row">
+                            <div className="hbp-summary-label">Tax</div>
+                            <div className="hbp-summary-value">
+                              {money(pricing.taxAmount)}
+                            </div>
                           </div>
-                          <div className="hbp-summary-value">
-                            {money(pricing.taxAmount)}
-                          </div>
-                        </div>
+                        )}
                         <hr className="my-2" />
                         <div className="hbp-summary-row fw-bold">
                           <div className="hbp-summary-label text-danger">
@@ -1961,12 +1960,14 @@ export default function MeetAndSpaceBookingPage() {
                                   </td>
                                 </tr>
                               )}
-                              <tr>
-                                <td>Tax ({pricing.taxPercent}%)</td>
-                                <td className="text-end">
-                                  {pricing.taxAmount.toFixed(2)}
-                                </td>
-                              </tr>
+                              {pricing.taxAmount > 0 && (
+                                <tr>
+                                  <td>Tax</td>
+                                  <td className="text-end">
+                                    {pricing.taxAmount.toFixed(2)}
+                                  </td>
+                                </tr>
+                              )}
                               <tr className="fw-bold border-top">
                                 <td>Total</td>
                                 <td className="text-end text-primary">

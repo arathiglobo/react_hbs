@@ -104,7 +104,6 @@ const emptyForm = {
   specialFullDayRate: "",
   currencyId: null,
   currencyCode: "INR",
-  taxPercent: "",
   images: [],
   cancellationPolicies: [],
 };
@@ -259,7 +258,6 @@ export default function MeetingSpaceManage() {
     specialFullDayRate: s.specialFullDayRate ?? "",
     currencyId: s.currencyId ?? null,
     currencyCode: s.currency || "INR",
-    taxPercent: s.taxPercent ?? "",
     images: (s.images || []).map((i) => (i.imageUrl ? i.imageUrl : i)).filter(Boolean),
     cancellationPolicies: (s.cancellationPolicies || []).map((p) => ({
       policyText: p.policyText || "",
@@ -302,7 +300,6 @@ export default function MeetingSpaceManage() {
       specialFullDayRate: s.specialFullDayRate ?? "",
       currencyId: s.currencyId ?? null,
       currencyCode: s.currency || "INR",
-      taxPercent: s.taxPercent ?? "",
       images: (s.images || []).map((i) => i.imageUrl).filter(Boolean),
       cancellationPolicies: (s.cancellationPolicies || []).map((p) => ({
         policyText: p.policyText || "",
@@ -461,7 +458,6 @@ export default function MeetingSpaceManage() {
       specialFullDayRate: num(form.specialFullDayRate),
       currency: form.currencyCode,
       currencyId: form.currencyId,
-      taxPercent: num(form.taxPercent),
       images: form.images.map((url, i) => ({
         imageUrl: url,
         isPrimary: i === 0,
@@ -986,14 +982,6 @@ export default function MeetingSpaceManage() {
                   {errors.currencyId}
                 </div>
               )}
-            </Col>
-            <Col md={2}>
-              <Form.Label>Tax %</Form.Label>
-              <Form.Control
-                type="number"
-                value={form.taxPercent}
-                onChange={(e) => handleChange("taxPercent", e.target.value)}
-              />
             </Col>
             <Col md={2}>
               <Form.Label>Hourly</Form.Label>

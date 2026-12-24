@@ -183,7 +183,6 @@ const initialState = {
 
   // Tax
   gstNumber: "",
-  taxPercent: "",
 
   // Inside-a-hotel flag + hotel reference. When isInsideHotel is true the
   // operator picks a hotel from /api/hotels?search=... and we capture both
@@ -540,7 +539,6 @@ const RestaurantRegistration = () => {
           facebookUrl: d.facebookUrl || "",
           instagramUrl: d.instagramUrl || "",
           gstNumber: d.gstNumber || "",
-          taxPercent: d.taxPercent ?? "",
           // Destination / Province + country + currency + star rating
           destinationId: d.destinationId || null,
           destinationName: d.destinationName || d.place || "",
@@ -1544,16 +1542,6 @@ const RestaurantRegistration = () => {
                         </option>
                       ))}
                     </Form.Select>
-                  </Col>
-                  <Col md={3}>
-                    <Form.Label>Tax %</Form.Label>
-                    <Form.Control
-                      type="number"
-                      name="taxPercent"
-                      value={formData.taxPercent}
-                      onChange={handleChange}
-                      placeholder="e.g. 5"
-                    />
                   </Col>
 
                   <Col md={3}>

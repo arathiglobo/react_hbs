@@ -306,12 +306,15 @@ export default function MeetAndSpaceBookingEditPage() {
                               {Number(booking.addonTotal || 0).toFixed(2)}
                             </td>
                           </tr>
-                          <tr>
-                            <td>Tax ({booking.taxPercent || 0}%)</td>
-                            <td className="text-end">
-                              {Number(booking.taxAmount || 0).toFixed(2)}
-                            </td>
-                          </tr>
+                          {/* Only on bookings made while tax was still charged. */}
+                          {Number(booking.taxAmount) > 0 && (
+                            <tr>
+                              <td>Tax ({booking.taxPercent || 0}%)</td>
+                              <td className="text-end">
+                                {Number(booking.taxAmount).toFixed(2)}
+                              </td>
+                            </tr>
+                          )}
                           <tr className="fw-bold border-top">
                             <td>Total</td>
                             <td className="text-end text-primary">

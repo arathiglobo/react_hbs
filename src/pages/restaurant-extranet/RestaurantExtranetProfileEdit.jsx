@@ -95,7 +95,6 @@ const RestaurantExtranetProfileEdit = () => {
           foodType: r.foodType || "",
           averageCostForTwo: r.averageCostForTwo ?? "",
           pricePerPerson: r.pricePerPerson ?? "",
-          taxPercent: r.taxPercent ?? "",
           seatingCapacity: r.seatingCapacity ?? "",
           numberOfTables: r.numberOfTables ?? "",
           dressCode: r.dressCode || "",
@@ -152,7 +151,6 @@ const RestaurantExtranetProfileEdit = () => {
         // Server expects plain numbers / null; trim empty strings.
         averageCostForTwo: form.averageCostForTwo === "" ? null : Number(form.averageCostForTwo),
         pricePerPerson: form.pricePerPerson === "" ? null : Number(form.pricePerPerson),
-        taxPercent: form.taxPercent === "" ? null : Number(form.taxPercent),
         seatingCapacity: form.seatingCapacity === "" ? null : Number(form.seatingCapacity),
         numberOfTables: form.numberOfTables === "" ? null : Number(form.numberOfTables),
       };
@@ -375,17 +373,6 @@ const RestaurantExtranetProfileEdit = () => {
                     <option value="Both">Both</option>
                     <option value="Vegan">Vegan</option>
                   </Form.Select>
-                </Col>
-                <Col md={3}>
-                  <Form.Label className="fw-semibold small">Tax %</Form.Label>
-                  <Form.Control
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={form.taxPercent}
-                    onChange={(e) => setField("taxPercent", e.target.value)}
-                    disabled={saving}
-                  />
                 </Col>
                 <Col md={4}>
                   <Form.Label className="fw-semibold small">Average Cost for Two</Form.Label>

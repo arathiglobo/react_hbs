@@ -441,12 +441,9 @@ export default function OfflineBookingDetailView() {
     totals ||
     (() => {
       const sub = items.reduce((s, it) => s + centsOf(it.subTotal), 0);
-      const tax = items.reduce((s, it) => s + centsOf(it.taxAmount), 0);
       const qty = items.reduce((s, it) => s + (parseFloat(it.quantity) || 0), 0);
       return {
         quantity: qty,
-        beforeTax: (sub - tax) / 100,
-        taxAmount: tax / 100,
         subTotal: sub / 100,
         grandTotal: sub / 100,
       };
@@ -464,7 +461,7 @@ export default function OfflineBookingDetailView() {
           String(booking.cancelledAt).replace(" ", "T").slice(0, 16) <
             String(booking.cancellationDeadline).replace(" ", "T").slice(0, 16))));
   const totalsView = cancelledFreeOfCharge
-    ? { ...lineTotals, beforeTax: 0, taxAmount: 0, subTotal: 0, grandTotal: 0 }
+    ? { ...lineTotals, subTotal: 0, grandTotal: 0 }
     : lineTotals;
 
   // Document buttons — the hotel page's handleDownloadPdf. type: the server's
@@ -1229,12 +1226,6 @@ export default function OfflineBookingDetailView() {
               </td>
               <td style={{ color: "#dc2626", fontWeight: 700 }}>
                 {money(item.subTotal)}
-                {item.taxAmount != null && (
-                  <div style={{ ...SMALL_NOTE, fontWeight: 500 }}>
-                    incl. tax {money(item.taxAmount)}
-                    {item.tax != null && item.tax !== "" ? ` (${item.tax}%)` : ""}
-                  </div>
-                )}
               </td>
               <td>{item.currency || currencyCode}</td>
             </tr>
@@ -1687,10 +1678,6 @@ export default function OfflineBookingDetailView() {
                         <span style={{ fontWeight: "600" }}>Total Rate: </span>
                         {currencyCode} {centsToMoney(sumCents(hotelItems, "subTotal"))}
                       </span>
-                      <span>
-                        <span style={{ fontWeight: "600" }}>Tax Included: </span>
-                        {currencyCode} {centsToMoney(sumCents(hotelItems, "taxAmount"))}
-                      </span>
                     </div>
                   )}
                 </div>
@@ -1752,8 +1739,6 @@ export default function OfflineBookingDetailView() {
                                   <th>Supplier</th>
                                   <th>Qty</th>
                                   <th>Unit Price</th>
-                                  <th>Tax (%)</th>
-                                  <th>Tax Amount</th>
                                   <th>Selling Price</th>
                                   <th>Sub Total</th>
                                   <th>Currency</th>
@@ -1764,8 +1749,6 @@ export default function OfflineBookingDetailView() {
                                   <td>{item.supplierName || "-"}</td>
                                   <td>{item.quantity ?? "-"}</td>
                                   <td>{money(item.unitPrice)}</td>
-                                  <td>{item.tax != null && item.tax !== "" ? `${item.tax}%` : "-"}</td>
-                                  <td>{money(item.taxAmount)}</td>
                                   <td>{money(item.sellingPrice)}</td>
                                   <td style={{ color: "#dc2626", fontWeight: 700 }}>{money(item.subTotal)}</td>
                                   <td>{item.currency || currencyCode}</td>
@@ -1791,10 +1774,6 @@ export default function OfflineBookingDetailView() {
                         <span>
                           <span style={{ fontWeight: "600" }}>Total Rate: </span>
                           {currencyCode} {centsToMoney(sumCents(otherItems, "subTotal"))}
-                        </span>
-                        <span>
-                          <span style={{ fontWeight: "600" }}>Tax Included: </span>
-                          {currencyCode} {centsToMoney(sumCents(otherItems, "taxAmount"))}
                         </span>
                       </div>
                     )}
@@ -1827,14 +1806,6 @@ export default function OfflineBookingDetailView() {
                         <span style={{ color: "#dc2626", fontWeight: 700 }}>
                           {currencyCode} {money(totalsView.grandTotal)}
                         </span>
-                      </span>
-                      <span>
-                        <span style={{ fontWeight: "600" }}>Before Tax: </span>
-                        {currencyCode} {money(totalsView.beforeTax)}
-                      </span>
-                      <span>
-                        <span style={{ fontWeight: "600" }}>Total Tax: </span>
-                        {currencyCode} {money(totalsView.taxAmount)}
                       </span>
                       <span>
                         <span style={{ fontWeight: "600" }}>Total Quantity: </span>

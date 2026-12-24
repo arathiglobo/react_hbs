@@ -289,10 +289,6 @@ const RestaurantExtranetProfile = () => {
                         : "—"
                     }
                   />
-                  <KV
-                    label="Tax %"
-                    value={restaurant.taxPercent != null ? `${restaurant.taxPercent}%` : "—"}
-                  />
                 </Card.Body>
               </Card>
             </Col>

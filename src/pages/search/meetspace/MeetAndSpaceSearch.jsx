@@ -909,7 +909,7 @@ export default function MeetAndSpaceSearch() {
                         </div>
                         {r.estimatedGrandTotal != null && (
                           <div className="small text-success">
-                            Est. total (incl. tax): {r.currency || "INR"}{" "}
+                            Est. total: {r.currency || "INR"}{" "}
                             {Number(r.estimatedGrandTotal).toFixed(2)}
                           </div>
                         )}

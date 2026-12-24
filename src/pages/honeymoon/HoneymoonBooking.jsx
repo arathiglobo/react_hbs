@@ -323,9 +323,6 @@ const HoneymoonBooking = () => {
         ? Number(agentMarkup.value)
         : Number(pkg.agentMarkupPercent ?? pkg.markupPercent ?? 0);
     const markupAmount = (baseTotal * markupPct) / 100;
-    const taxPct = 5;
-    const taxable = baseTotal + markupAmount;
-    const taxAmount = (taxable * taxPct) / 100;
 
     // Add-on services
     const addonsTotal = addons
@@ -338,7 +335,7 @@ const HoneymoonBooking = () => {
     const tourismDirham = Number(form.tourismDirham) || 0;
     const addonsGrand = addonsTotal + extrasTotal + tourismDirham;
 
-    const grandTotal = taxable + taxAmount + addonsGrand;
+    const grandTotal = baseTotal + markupAmount + addonsGrand;
     return {
       perPax,
       perAdult,
@@ -351,8 +348,6 @@ const HoneymoonBooking = () => {
       baseTotal,
       markupPct,
       markupAmount,
-      taxPct,
-      taxAmount,
       addonsTotal,
       extrasTotal,
       tourismDirham,
@@ -382,7 +377,7 @@ const HoneymoonBooking = () => {
     }
     setSaving(true);
     try {
-      const { perPax, markupPct, taxPct } = computeTotals();
+      const { perPax, markupPct } = computeTotals();
       const payload = {
         packageId: pkg.id,
         startingDate: form.startingDate,
@@ -400,7 +395,6 @@ const HoneymoonBooking = () => {
         specialRequest: form.specialRequest,
         baseRate: perPax,
         markupPercent: markupPct,
-        taxPercent: taxPct,
         paymentMode: form.paymentMode,
         // Persisted on the booking so the detail view shows which hotels
         // were part of the package the agent booked.
@@ -862,10 +856,6 @@ const HoneymoonBooking = () => {
                             <span>+ ₹ {totals.markupAmount.toFixed(2)}</span>
                           </div>
                         )}
-                        <div className="d-flex justify-content-between text-muted small">
-                          <span>Tax ({totals.taxPct}%)</span>
-                          <span>₹ {totals.taxAmount.toFixed(2)}</span>
-                        </div>
                         {(totals.addonsTotal > 0 ||
                           totals.extrasTotal > 0 ||
                           totals.tourismDirham > 0) && (
@@ -944,7 +934,6 @@ const HoneymoonBooking = () => {
               {totals.markupPct > 0 && (
                 <tr><td>Markup ({totals.markupPct}%)</td><td className="text-end">₹ {totals.markupAmount.toFixed(2)}</td></tr>
               )}
-              <tr><td>Tax ({totals.taxPct}%)</td><td className="text-end">₹ {totals.taxAmount.toFixed(2)}</td></tr>
               <tr className="table-light fw-bold">
                 <td>Grand Total</td>
                 <td className="text-end text-success">₹ {totals.grandTotal.toFixed(2)}</td>

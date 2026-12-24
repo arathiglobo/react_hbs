@@ -602,7 +602,10 @@ const HoneymoonBookingList = () => {
                 <tbody>
                   <tr><td>Base Rate (per pax)</td><td className="text-end">₹ {Number(selected.baseRate || 0).toFixed(2)}</td></tr>
                   <tr><td>Markup ({selected.markupPercent || 0}%)</td><td className="text-end">₹ {Number(selected.markupAmount || 0).toFixed(2)}</td></tr>
-                  <tr><td>Tax ({selected.taxPercent || 0}%)</td><td className="text-end">₹ {Number(selected.taxAmount || 0).toFixed(2)}</td></tr>
+                  {/* Only on bookings made while tax was still charged. */}
+                  {Number(selected.taxAmount) > 0 && (
+                    <tr><td>Tax ({selected.taxPercent || 0}%)</td><td className="text-end">₹ {Number(selected.taxAmount).toFixed(2)}</td></tr>
+                  )}
                   <tr className="table-light fw-bold">
                     <td>Grand Total</td>
                     <td className="text-end text-success">₹ {Number(selected.totalAmount || 0).toFixed(2)}</td>

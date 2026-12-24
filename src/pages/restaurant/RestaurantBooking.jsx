@@ -269,8 +269,6 @@ const RestaurantBooking = () => {
         items: [],
         pricePerPerson: 0,
         subTotal: 0,
-        taxPercent: 0,
-        taxAmount: 0,
         totalAmount: 0,
         policyAccepted: true,
         acceptedReservationPolicies: true,

@@ -7,7 +7,6 @@ const RestaurantSummary = ({
   bookingTime,
   memberCount,
   items = [],
-  taxPercent = 0,
   customerName,
   agentName,
 }) => {
@@ -18,8 +17,7 @@ const RestaurantSummary = ({
   const ratePerPerson = Number(restaurant?.pricePerPerson || 0);
   const members = Number(memberCount || 0);
   const subTotal = ratePerPerson * members;
-  const taxAmount = (subTotal * Number(taxPercent || 0)) / 100;
-  const grandTotal = subTotal + taxAmount;
+  const grandTotal = subTotal;
 
   return (
     <Card className="shadow-sm sticky-top" style={{ top: 80 }}>
@@ -73,10 +71,6 @@ const RestaurantSummary = ({
         <div className="d-flex justify-content-between">
           <span>Sub Total</span>
           <span>₹ {subTotal.toFixed(2)}</span>
-        </div>
-        <div className="d-flex justify-content-between text-muted small">
-          <span>Tax ({taxPercent || 0}%)</span>
-          <span>₹ {taxAmount.toFixed(2)}</span>
         </div>
         <hr />
         <div className="d-flex justify-content-between fs-5 fw-bold">

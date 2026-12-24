@@ -466,7 +466,6 @@ const RestaurantViewPage = () => {
                         <Card.Body>
                           <DetailRow label="Seating Capacity" value={restaurant.seatingCapacity} />
                           <DetailRow label="Number of Tables" value={restaurant.numberOfTables} />
-                          <DetailRow label="Tax %" value={restaurant.taxPercent} />
                           <DetailRow label="GST Number" value={restaurant.gstNumber} />
                         </Card.Body>
                       </Card>

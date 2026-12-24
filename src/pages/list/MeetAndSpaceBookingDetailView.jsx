@@ -765,10 +765,13 @@ export default function MeetAndSpaceBookingDetailView() {
                     label="Add-ons"
                     value={Number(data.addonTotal || 0).toFixed(2)}
                   />
-                  <InfoRow
-                    label={`Tax (${data.taxPercent || 0}%)`}
-                    value={`${data.currency || ""} ${Number(data.taxAmount || 0).toFixed(2)}`}
-                  />
+                  {/* Only on bookings made while tax was still charged. */}
+                  {Number(data.taxAmount) > 0 && (
+                    <InfoRow
+                      label={`Tax (${data.taxPercent || 0}%)`}
+                      value={`${data.currency || ""} ${Number(data.taxAmount).toFixed(2)}`}
+                    />
+                  )}
                   <InfoRow
                     label="Discount"
                     value={Number(data.discountAmount || 0).toFixed(2)}

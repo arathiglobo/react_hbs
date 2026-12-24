@@ -134,7 +134,6 @@ export default function RestaurantBookingDetailView() {
         restaurant: {
           id: booking.restaurantId,
           restaurantName: booking.restaurantName,
-          taxPercent: booking.taxPercent,
           bookingModes: "Both",
           advanceBookingMinHours: 0,
           images: [],
