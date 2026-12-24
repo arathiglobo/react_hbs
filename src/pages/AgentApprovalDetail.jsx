@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+// import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react"; // SAAS-SIGNUP-PICK-MASTERS: useCallback
 import { useParams, useNavigate } from "react-router-dom";
 import { Container, Card, Spinner, Row, Col, Button, Modal, Form } from "react-bootstrap";
 import {
@@ -118,10 +119,27 @@ export default function AgentApprovalDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // SAAS-SIGNUP-PICK-MASTERS (owner decision D-2): what the chosen company offers in the approval window. Kept stable
+  // (useCallback) because the window asks again whenever it changes.
+  const mastersFor = useCallback(
+    (companyId) =>
+      axiosInstance
+        .get(`/api/agent-external-register/${id}/company-masters?companyProfileId=${encodeURIComponent(companyId)}`)
+        .then((res) => res.data),
+    [id]
+  );
+
   // SAAS-TENANT-BATCH4A: companyId comes from ChooseCompanyModal; a button click passes its event instead.
-  const handleApprove = async (companyId) => {
-    const company =
+  // const handleApprove = async (companyId) => {
+  // SAAS-SIGNUP-PICK-MASTERS: picks = { markupTypeId, agentCategoryId } when the window had to ask for them
+  const handleApprove = async (companyId, picks) => {
+    // const company =
+    //   typeof companyId === "string" && companyId ? `?companyProfileId=${encodeURIComponent(companyId)}` : "";
+    let company =
       typeof companyId === "string" && companyId ? `?companyProfileId=${encodeURIComponent(companyId)}` : "";
+    if (company && picks?.markupTypeId && picks?.agentCategoryId) {
+      company += `&markupTypeId=${encodeURIComponent(picks.markupTypeId)}&agentCategoryId=${encodeURIComponent(picks.agentCategoryId)}`;
+    }
     try {
       setActionLoading("approve");
       await axiosInstance.put(`/api/agent-external-register/${id}/approve${company}`);
@@ -523,6 +541,7 @@ export default function AgentApprovalDetail() {
             busy={actionLoading === "approve"}
             onClose={() => setShowCompanyModal(false)}
             onConfirm={handleApprove}
+            mastersFor={mastersFor} /* SAAS-SIGNUP-PICK-MASTERS */
           />
         </main>
       </div>

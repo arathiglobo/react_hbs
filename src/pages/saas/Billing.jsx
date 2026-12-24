@@ -31,6 +31,7 @@ export default function Billing() {
   const [own, setOwn] = useState(null);
   const [invoices, setInvoices] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [creditNotes, setCreditNotes] = useState([]); // SAAS-CREDIT-NOTE
   const [plans, setPlans] = useState([]);
   const [wish, setWish] = useState({ planId: "", billingPeriod: "MONTH", note: "" });
   const [payment, setPayment] = useState(null);
@@ -41,7 +42,10 @@ export default function Billing() {
     const o = await call(axiosInstance.get(API));
     setOwn(o);
     if (o?.status) {
-      const [i, p, pl] = await Promise.all([call(axiosInstance.get(`${API}/invoices`)), call(axiosInstance.get(`${API}/payments`)), call(axiosInstance.get(`${API}/plans`))]);
+      // const [i, p, pl] = await Promise.all([call(axiosInstance.get(`${API}/invoices`)), call(axiosInstance.get(`${API}/payments`)), call(axiosInstance.get(`${API}/plans`))]);
+      const [i, p, pl, n] = await Promise.all([call(axiosInstance.get(`${API}/invoices`)), call(axiosInstance.get(`${API}/payments`)), call(axiosInstance.get(`${API}/plans`)),
+        call(axiosInstance.get(`${API}/credit-notes`))]);
+      setCreditNotes(n || []);
       setInvoices(i || []);
       setPayments(p || []);
       setPlans(pl || []);
@@ -142,7 +146,7 @@ export default function Billing() {
                 {invoices.map((i) => (
                   <tr key={i.id}>
                     <td>{i.number}</td><td>{KIND[i.kind]}</td><td className="text-nowrap">{i.periodStart} to {i.periodEnd}</td><td className={i.overdue ? "text-danger" : ""}>{i.dueDate}</td>
-                    <td className="text-end text-nowrap">{aed(i.total)}</td><td><StatusBadge status={i.status} /></td>
+                    <td className="text-end text-nowrap">{aed(i.total)}{Number(i.credited) > 0 && <div className="small text-muted">credited {aed(i.credited)}</div>}</td><td><StatusBadge status={i.status} /></td>
                     <td className="text-end">
                       <Button size="sm" variant="link" onClick={() => openPdf(`${API}/invoices/${i.id}/pdf`)}>PDF</Button>
                       {i.status === "ISSUED" && own.cardPayment && <Button size="sm" disabled={paying || payment?.waiting} onClick={() => pay(i)}>Pay by card</Button>}
@@ -154,6 +158,21 @@ export default function Billing() {
             </Table>
             {!own.cardPayment && invoices.some((i) => i.status === "ISSUED") && <p className="mb-0 mt-2">Card payment is not available. Please contact the platform administrator to pay.</p>}
           </Section>
+          {creditNotes.length > 0 && (
+            <Section title="Credit notes">
+              <Table responsive className="mb-0 align-middle">
+                <thead><tr><th>Number</th><th>Invoice</th><th>Reason</th><th>Paid back</th><th className="text-end">Total</th><th /></tr></thead>
+                <tbody>
+                  {creditNotes.map((n) => (
+                    <tr key={n.id}>
+                      <td>{n.number}</td><td>{n.invoiceNumber}</td><td>{n.reason}</td><td>{n.refundReference || "–"}</td><td className="text-end text-nowrap">{aed(n.total)}</td>
+                      <td className="text-end"><Button size="sm" variant="link" onClick={() => openPdf(`${API}/credit-notes/${n.id}/pdf`)}>PDF</Button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </Section>
+          )}
           {payments.length > 0 && (
             <Section title="Payments">
               <Table responsive className="mb-0 align-middle">

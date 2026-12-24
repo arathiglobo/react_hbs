@@ -50,3 +50,64 @@ test("a company must be chosen before approving", async () => {
   await act(async () => approve().click());
   expect(onConfirm).toHaveBeenCalledWith("82");
 });
+
+// SAAS-SIGNUP-PICK-MASTERS (owner decision D-2)
+const choose = async (select, value) => {
+  await act(async () => {
+    select.value = value;
+    Simulate.change(select);
+  });
+};
+
+test("asks for the company's own plan and category when the server requires them", async () => {
+  axiosInstance.get.mockResolvedValue({ data: [{ companyProfileId: 82, companyName: "Company B" }] });
+  const mastersFor = jest.fn().mockResolvedValue({
+    required: true,
+    markupTypes: [{ id: 7, name: "B plan" }],
+    agentCategories: [{ id: 9, name: "B category" }],
+  });
+  const onConfirm = jest.fn();
+  await show({ show: true, onConfirm, mastersFor });
+  await choose(document.querySelector("select"), "82");
+  expect(mastersFor).toHaveBeenCalledWith("82");
+  expect(document.body.textContent).toContain("B plan");
+  expect(document.body.textContent).toContain("B category");
+  expect(approve().disabled).toBe(true);
+  const [, plan, category] = document.querySelectorAll("select");
+  await choose(plan, "7");
+  expect(approve().disabled).toBe(true);
+  await choose(category, "9");
+  expect(approve().disabled).toBe(false);
+  await act(async () => approve().click());
+  expect(onConfirm).toHaveBeenCalledWith("82", { markupTypeId: "7", agentCategoryId: "9" });
+});
+
+test("approves with the company alone when the server does not require a pick", async () => {
+  axiosInstance.get.mockResolvedValue({ data: [{ companyProfileId: 1, companyName: "Company 1" }] });
+  const mastersFor = jest.fn().mockResolvedValue({ required: false, markupTypes: [], agentCategories: [] });
+  const onConfirm = jest.fn();
+  await show({ show: true, onConfirm, mastersFor });
+  await choose(document.querySelector("select"), "1");
+  expect(document.querySelectorAll("select").length).toBe(1);
+  expect(approve().disabled).toBe(false);
+  await act(async () => approve().click());
+  expect(onConfirm).toHaveBeenCalledWith("1");
+});
+
+test("a company without plans or categories cannot take the agent yet", async () => {
+  axiosInstance.get.mockResolvedValue({ data: [{ companyProfileId: 95, companyName: "Company D" }] });
+  const mastersFor = jest.fn().mockResolvedValue({ required: true, markupTypes: [{ id: 3, name: "D plan" }], agentCategories: [] });
+  await show({ show: true, mastersFor });
+  await choose(document.querySelector("select"), "95");
+  expect(document.body.textContent).toContain("no markup plan or no agent category yet");
+  expect(approve().disabled).toBe(true);
+});
+
+test("the approval stays closed when the lists cannot be loaded", async () => {
+  axiosInstance.get.mockResolvedValue({ data: [{ companyProfileId: 82, companyName: "Company B" }] });
+  const mastersFor = jest.fn().mockRejectedValue(new Error("network"));
+  await show({ show: true, mastersFor });
+  await choose(document.querySelector("select"), "82");
+  expect(document.body.textContent).toContain("could not be loaded");
+  expect(approve().disabled).toBe(true);
+});

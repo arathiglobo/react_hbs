@@ -7,10 +7,18 @@ import axiosInstance from "./AxiosInstance";
 export const needsCompanyChoice = (err) =>
   err?.response?.data?.code === "TENANT_COMPANY_REQUIRED";
 
-const ChooseCompanyModal = ({ show, busy, onClose, onConfirm, text, confirmLabel = "Approve" }) => {
+// SAAS-SIGNUP-PICK-MASTERS (owner decision D-2): with mastersFor given (agent sign-ups), the window also asks for the
+// chosen company's markup plan and agent category when the server says it must ("required"). Without it, or while
+// the server's switch is off, the window is exactly as before.
+// const ChooseCompanyModal = ({ show, busy, onClose, onConfirm, text, confirmLabel = "Approve" }) => {
+const ChooseCompanyModal = ({ show, busy, onClose, onConfirm, text, confirmLabel = "Approve", mastersFor }) => {
   const [companies, setCompanies] = useState([]);
   const [companyId, setCompanyId] = useState("");
   const [state, setState] = useState("loading");
+  // SAAS-SIGNUP-PICK-MASTERS
+  const [masters, setMasters] = useState({ state: "none", required: false, markupTypes: [], agentCategories: [] });
+  const [markupTypeId, setMarkupTypeId] = useState("");
+  const [agentCategoryId, setAgentCategoryId] = useState("");
 
   useEffect(() => {
     if (!show) return undefined;
@@ -29,6 +37,40 @@ const ChooseCompanyModal = ({ show, busy, onClose, onConfirm, text, confirmLabel
       cancelled = true;
     };
   }, [show]);
+
+  // SAAS-SIGNUP-PICK-MASTERS: what the chosen company offers, asked again for every company chosen
+  useEffect(() => {
+    setMarkupTypeId("");
+    setAgentCategoryId("");
+    if (!show || !mastersFor || !companyId) {
+      setMasters({ state: "none", required: false, markupTypes: [], agentCategories: [] });
+      return undefined;
+    }
+    let cancelled = false;
+    setMasters({ state: "loading", required: false, markupTypes: [], agentCategories: [] });
+    Promise.resolve()
+      .then(() => mastersFor(companyId))
+      .then((data) => {
+        if (cancelled) return;
+        setMasters({
+          state: "ready",
+          required: data?.required === true,
+          markupTypes: Array.isArray(data?.markupTypes) ? data.markupTypes : [],
+          agentCategories: Array.isArray(data?.agentCategories) ? data.agentCategories : [],
+        });
+      })
+      .catch(() => !cancelled && setMasters({ state: "failed", required: false, markupTypes: [], agentCategories: [] }));
+    return () => {
+      cancelled = true;
+    };
+  }, [show, mastersFor, companyId]);
+
+  const mustPick = masters.required;
+  const nothingToPick = mustPick && (masters.markupTypes.length === 0 || masters.agentCategories.length === 0);
+  const picksMissing =
+    masters.state === "loading" || masters.state === "failed" || (mustPick && (!markupTypeId || !agentCategoryId));
+  const confirm = () =>
+    mustPick ? onConfirm(companyId, { markupTypeId, agentCategoryId }) : onConfirm(companyId);
 
   return (
     <Modal show={show} onHide={() => !busy && onClose()} centered backdrop="static">
@@ -60,12 +102,57 @@ const ChooseCompanyModal = ({ show, busy, onClose, onConfirm, text, confirmLabel
             </Form.Select>
           </Form.Group>
         )}
+        {/* SAAS-SIGNUP-PICK-MASTERS */}
+        {masters.state === "loading" && <Spinner animation="border" size="sm" className="mt-3" />}
+        {masters.state === "failed" && (
+          <div className="text-danger mt-3" style={{ fontSize: "0.85rem" }}>
+            The company's markup plans and agent categories could not be loaded. Please close this window and try again.
+          </div>
+        )}
+        {mustPick && nothingToPick && (
+          <div className="text-danger mt-3" style={{ fontSize: "0.85rem" }}>
+            This company has no markup plan or no agent category yet. Its admin must add at least one of each before an
+            agent can be approved into it.
+          </div>
+        )}
+        {mustPick && !nothingToPick && (
+          <>
+            <Form.Group controlId="signup-markup-type" className="mt-3">
+              <Form.Label className="fw-semibold" style={{ fontSize: "0.85rem" }}>
+                Markup Plan <span className="text-danger">*</span>
+              </Form.Label>
+              <Form.Select value={markupTypeId} onChange={(e) => setMarkupTypeId(e.target.value)} disabled={busy}>
+                <option value="">Select markup plan</option>
+                {masters.markupTypes.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </Form.Select>
+            </Form.Group>
+            <Form.Group controlId="signup-agent-category" className="mt-3">
+              <Form.Label className="fw-semibold" style={{ fontSize: "0.85rem" }}>
+                Agent Category <span className="text-danger">*</span>
+              </Form.Label>
+              <Form.Select value={agentCategoryId} onChange={(e) => setAgentCategoryId(e.target.value)} disabled={busy}>
+                <option value="">Select agent category</option>
+                {masters.agentCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Form.Select>
+            </Form.Group>
+          </>
+        )}
       </Modal.Body>
       <Modal.Footer>
         <Button variant="outline-secondary" size="sm" onClick={onClose} disabled={busy}>
           Close
         </Button>
-        <Button variant="success" size="sm" onClick={() => onConfirm(companyId)} disabled={busy || !companyId}>
+        {/* <Button variant="success" size="sm" onClick={() => onConfirm(companyId)} disabled={busy || !companyId}> */}
+        {/* SAAS-SIGNUP-PICK-MASTERS: also waits for the plan and category when they are required */}
+        <Button variant="success" size="sm" onClick={confirm} disabled={busy || !companyId || picksMissing}>
           {busy ? <Spinner animation="border" size="sm" /> : confirmLabel}
         </Button>
       </Modal.Footer>

@@ -10,6 +10,7 @@ const thisMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dubai
 export default function SaasBilling() {
   const [invoices, setInvoices] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [creditNotes, setCreditNotes] = useState([]); // SAAS-CREDIT-NOTE
   const [check, setCheck] = useState(null);
   const [month, setMonth] = useState(thisMonth());
   const [filter, setFilter] = useState({ text: "", invoice: "", payment: "" });
@@ -17,7 +18,9 @@ export default function SaasBilling() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const [i, p] = await Promise.all([call(axiosInstance.get(`${API}/invoices`)), call(axiosInstance.get(`${API}/payments`))]);
+    // const [i, p] = await Promise.all([call(axiosInstance.get(`${API}/invoices`)), call(axiosInstance.get(`${API}/payments`))]);
+    const [i, p, n] = await Promise.all([call(axiosInstance.get(`${API}/invoices`)), call(axiosInstance.get(`${API}/payments`)), call(axiosInstance.get(`${API}/credit-notes`))]);
+    setCreditNotes(Array.isArray(n) ? n : []);
     setInvoices(Array.isArray(i) ? i : []);
     setPayments(Array.isArray(p) ? p : []);
     setLoading(false);
@@ -65,6 +68,7 @@ export default function SaasBilling() {
             <p className="mb-1">
               {check.invoices} invoices paid, {aed(check.paidInvoices)} (VAT {aed(check.vat)}). Received by card {aed(check.card)}, by bank transfer {aed(check.transfer)}.
             </p>
+            {Number(check.creditNotes) > 0 && <p className="mb-1">{check.creditNotes} credit notes, {aed(check.credited)} (VAT {aed(check.creditedVat)}).</p>}
             {check.differences.length === 0 && <p className="mb-0 text-success">Every paid invoice has one confirmed payment of its total.</p>}
             {check.differences.map((d) => (
               <Alert key={d.invoiceId} variant="danger" className="mb-2">{d.companyName}, {d.number}: invoice {aed(d.total)} ({d.status.toLowerCase()}), received {aed(d.received)} in {d.payments} payments.</Alert>
@@ -110,6 +114,22 @@ export default function SaasBilling() {
           </tbody>
         </Table>
       </Section>
+      {creditNotes.length > 0 && (
+        <Section title={`Credit notes (${creditNotes.length})`}>
+          <Table responsive className="mb-0 align-middle">
+            <thead><tr><th>Number</th><th>Company</th><th>Invoice</th><th>Reason</th><th>Paid back</th><th className="text-end">VAT</th><th className="text-end">Total</th><th /></tr></thead>
+            <tbody>
+              {creditNotes.filter((n) => has(n.companyName, n.number, n.invoiceNumber)).map((n) => (
+                <tr key={n.id}>
+                  <td>{n.number}</td><td><Link to={`/saas/companies/${n.companyProfileId}`}>{n.companyName}</Link></td><td>{n.invoiceNumber}</td><td>{n.reason}</td><td>{n.refundReference || "–"}</td>
+                  <td className="text-end text-nowrap">{aed(n.taxAmount)}</td><td className="text-end text-nowrap">{aed(n.total)}</td>
+                  <td className="text-end"><Button size="sm" variant="link" onClick={() => openPdf(`${API}/credit-notes/${n.id}/pdf`)}>PDF</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </Section>
+      )}
     </Page>
   );
 }

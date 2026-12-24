@@ -43,6 +43,8 @@ const answers = {
   "/api/company/subscription/payments": payments.slice(0, 1),
   "/api/company/subscription/plans": [{ id: 2, name: "Big", features: {}, prices: { MONTH: 500 } }],
   "/api/company/subscription/payments/SUB1": { orderId: "SUB1", status: "VERIFIED", needsAttention: false, number: "T-1" },
+  "/api/company/subscription/credit-notes": [],
+  "/api/super-admin/saas/credit-notes": [],
 };
 
 let root;
@@ -85,6 +87,52 @@ test("company: cannot be activated before the checklist is complete", async () =
   expect(button("Accept without it")).toBeTruthy();
   expect(button("Make read-only")).toBeTruthy();
   expect(button("Start trial")).toBeFalsy();
+  expect(button("Record transfer")).toBeTruthy(); // an older answer without the flag keeps the button
+});
+
+// SAAS-TRANSFER-OFFER: no "Record transfer" while setting S-16 does not allow bank transfers
+test("company: bank transfer offered only when allowed", async () => {
+  const detail = answers["/api/super-admin/saas/companies/5"];
+  answers["/api/super-admin/saas/companies/5"] = { ...detail, transfersAllowed: false };
+  try {
+    await show("/saas/companies/:id", "/saas/companies/5", <SaasCompany />);
+    expect(button("Record transfer")).toBeFalsy();
+    expect(button("Void")).toBeTruthy();
+  } finally {
+    answers["/api/super-admin/saas/companies/5"] = detail;
+  }
+});
+
+// SAAS-CREDIT-NOTE: offered on a paid invoice that is not credited in full; both sides list the credit notes
+test("credit notes: offered on a paid invoice, listed for the platform and the company", async () => {
+  const detail = answers["/api/super-admin/saas/companies/5"];
+  const paid = { ...invoice, id: 10, number: "T-2", status: "PAID", credited: 40 };
+  const full = { ...invoice, id: 11, number: "T-3", status: "PAID", credited: 105 };
+  const note = { id: 3, number: "TCN-1", invoiceId: 10, invoiceNumber: "T-2", companyProfileId: 5, companyName: "Blue Travel", reason: "two weeks not used", refundReference: null, taxAmount: 1.9, total: 40 };
+  const saved = { c: answers["/api/company/subscription/credit-notes"], p: answers["/api/super-admin/saas/credit-notes"], i: answers["/api/company/subscription/invoices"] };
+  answers["/api/super-admin/saas/companies/5"] = { ...detail, invoices: [invoice, paid] };
+  answers["/api/company/subscription/credit-notes"] = [note];
+  answers["/api/super-admin/saas/credit-notes"] = [note];
+  answers["/api/company/subscription/invoices"] = [paid];
+  try {
+    const company = await show("/saas/companies/:id", "/saas/companies/5", <SaasCompany />);
+    expect(company).toContain("credited AED 40.00");
+    expect([...document.querySelectorAll("button")].filter((b) => b.textContent === "Credit note")).toHaveLength(1);
+    answers["/api/super-admin/saas/companies/5"] = { ...detail, invoices: [full] };
+    await show("/saas/companies/:id", "/saas/companies/5", <SaasCompany />);
+    expect(button("Credit note")).toBeFalsy();
+    const platform = await show("/saas/billing", "/saas/billing", <SaasBilling />);
+    expect(platform).toContain("Credit notes (1)");
+    expect(platform).toContain("two weeks not used");
+    const own = await show("/billing", "/billing", <Billing />);
+    expect(own).toContain("TCN-1");
+    expect(own).toContain("credited AED 40.00");
+  } finally {
+    answers["/api/super-admin/saas/companies/5"] = detail;
+    answers["/api/company/subscription/credit-notes"] = saved.c;
+    answers["/api/super-admin/saas/credit-notes"] = saved.p;
+    answers["/api/company/subscription/invoices"] = saved.i;
+  }
 });
 
 test("plans and settings", async () => {

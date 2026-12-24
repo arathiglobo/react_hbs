@@ -75,6 +75,18 @@ export default function SaasCompany() {
     if (receivedDate) inv(i, "transfer", { reference, receivedDate, amount: i.total }, "Payment recorded");
   };
   const discard = (i) => run(() => axiosInstance.delete(`${API}/invoices/${i.id}`), "Draft removed");
+  // SAAS-CREDIT-NOTE: a credit against a paid invoice; it records the credit, it does not pay anything back
+  const creditNote = async (i) => {
+    const left = (Number(i.total) - Number(i.credited || 0)).toFixed(2);
+    const amount = await askValue("Credit note", { text: `${i.number}: up to ${aed(left)} (VAT included) can still be credited. This step pays nothing back.`, input: "number", inputValue: left,
+      inputAttributes: { min: "0.01", max: left, step: "0.01" }, inputValidator: (v) => (Number(v) > 0 && Number(v) <= Number(left) && /^\d+(\.\d{1,2})?$/.test(v) ? undefined : `Please enter an amount from 0.01 to ${left}.`) });
+    if (!amount) return;
+    const reason = await askReason("Reason for the credit note", `${aed(amount)} for invoice ${i.number}.`);
+    if (!reason) return;
+    const refundReference = await askValue("Paid back already?", { text: "If the money was already paid back, enter the bank or CC Avenue refund reference. Otherwise leave it empty.", input: "text", inputLabel: "Refund reference (optional)", confirmButtonText: "Issue credit note" });
+    if (refundReference === null) return;
+    inv(i, "credit-notes", { amount: Number(amount), reason, refundReference: refundReference.trim() || null }, "Credit note issued");
+  };
 
   const base = `${API}/companies/${c.id}`;
   const setAccess = async (on) => {
@@ -191,10 +203,12 @@ export default function SaasCompany() {
               {(c.invoices || []).map((i) => (
                 <tr key={i.id}>
                   <td>{i.number || "–"}</td><td>{KIND[i.kind]}</td><td className="text-nowrap">{i.periodStart} to {i.periodEnd}</td><td className={i.overdue ? "text-danger" : ""}>{i.dueDate || "–"}</td>
-                  <td className="text-end text-nowrap">{aed(i.total)}{i.status === "DRAFT" && <div className="small text-muted">before VAT rules</div>}</td><td><StatusBadge status={i.status} /></td>
+                  <td className="text-end text-nowrap">{aed(i.total)}{i.status === "DRAFT" && <div className="small text-muted">before VAT rules</div>}{Number(i.credited) > 0 && <div className="small text-muted">credited {aed(i.credited)}</div>}</td><td><StatusBadge status={i.status} /></td>
                   <td className="text-end">
                     {i.status === "DRAFT" && <><Button size="sm" variant="link" disabled={busy} onClick={() => issue(i)}>Issue</Button><Button size="sm" variant="link" className="text-danger" disabled={busy} onClick={() => discard(i)}>Remove</Button></>}
-                    {i.status === "ISSUED" && <><Button size="sm" variant="link" disabled={busy} onClick={() => transfer(i)}>Record transfer</Button><Button size="sm" variant="link" className="text-danger" disabled={busy} onClick={() => voidInvoice(i)}>Void</Button></>}
+                    {/* SAAS-TRANSFER-OFFER: only offered when setting S-16 allows bank transfers (the server refuses them otherwise) */}
+                    {i.status === "ISSUED" && <>{c.transfersAllowed !== false && <Button size="sm" variant="link" disabled={busy} onClick={() => transfer(i)}>Record transfer</Button>}<Button size="sm" variant="link" className="text-danger" disabled={busy} onClick={() => voidInvoice(i)}>Void</Button></>}
+                    {i.status === "PAID" && Number(i.credited || 0) < Number(i.total) && <Button size="sm" variant="link" disabled={busy} onClick={() => creditNote(i)}>Credit note</Button>}
                     {i.status !== "DRAFT" && <Button size="sm" variant="link" onClick={() => openPdf(`${API}/invoices/${i.id}/pdf`)}>PDF</Button>}
                   </td>
                 </tr>
