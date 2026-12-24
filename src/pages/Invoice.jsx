@@ -22,11 +22,6 @@ import { csvCell } from "../utils/csvSafe";
 import {
   FaPrint,
   FaFileExcel,
-  FaHotel,
-  FaUser,
-  FaBuilding,
-  FaTag,
-  FaMoneyBillWave,
   FaSearch,
   FaPlus,
   FaFileInvoice,
@@ -471,6 +466,9 @@ export default function Invoice() {
     } else {
       fetchInitialInvoiceData(currentPage - 1);
     }
+    // Only these three may reload the list. The fetch functions are new on
+    // every render, so listing them would reload it again and again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, hasAppliedFilters, itemsPerPage]);
 
   const handleSearch = (e) => {
