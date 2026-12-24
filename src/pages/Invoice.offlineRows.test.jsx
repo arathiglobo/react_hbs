@@ -27,6 +27,13 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const ROWS = [
   { bookingId: 36, bookingType: "Offline", bookingCode: "INV-GLB-0036", customerName: "Test", agentName: "Globo_Melvin" },
   { bookingId: 36, bookingType: "Last Minute", bookingCode: "GLLM1778227758", customerName: "Mr Pradeep test", agentName: "Globo_Melvin" },
+  { bookingId: 36, bookingType: "Long Stay", bookingCode: "LS36" },
+  { bookingId: 36, bookingType: "Day Stay", bookingCode: "DS36" },
+  { bookingId: 36, bookingType: "Government Employee", bookingCode: "GOV36" },
+  { bookingId: 36, bookingType: "Student", bookingCode: "STU36" },
+  { bookingId: 36, bookingType: "Senior Citizen", bookingCode: "SNC36" },
+  { bookingId: 36, bookingType: "Package Booking", bookingCode: "GPKG-36" },
+  { bookingId: 36, bookingType: "Build Your Own Package", bookingCode: "BYOP36" },
 ];
 const PDF = { data: { status: "SUCCESS", pdfUrl: "http://localhost/pdf/test.pdf", message: "ok" } };
 
@@ -46,7 +53,7 @@ describe("Tax Invoice List — offline rows open their own invoice", () => {
       if (url.startsWith("/api/unified-bookings/list")) {
         return Promise.resolve({ data: { content: ROWS, totalElements: ROWS.length, totalPages: 1 } });
       }
-      if (url.startsWith("/api/offline_booking/")) return Promise.resolve(PDF);
+      if (/\/36\/(pdf|document)$/.test(url)) return Promise.resolve(PDF);
       return Promise.resolve({ data: [] });
     });
     axiosInstance.post.mockResolvedValue(PDF);
@@ -80,6 +87,32 @@ describe("Tax Invoice List — offline rows open their own invoice", () => {
     await click("Tax invoice for booking INV-GLB-0036");
 
     expect(axiosInstance.get).toHaveBeenCalledWith("/api/offline_booking/36/pdf", { params: { type: "TAX" } });
+    expect(axiosInstance.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["LS36", "/api/longStayBooking/36/pdf"],
+    ["DS36", "/api/day-stay-bookings/36/pdf"],
+    ["GOV36", "/api/gov-employee-booking/36/document"],
+    ["STU36", "/api/student-booking/36/document"],
+    ["SNC36", "/api/senior-citizen-booking/36/document"],
+    ["BYOP36", "/api/make-your-own-package-v2/36/pdf"],
+  ])("%s opens its own invoice, not a hotel booking's", async (code, url) => {
+    await click(`Proforma invoice for booking ${code}`);
+    await click(`Tax invoice for booking ${code}`);
+
+    expect(axiosInstance.get).toHaveBeenCalledWith(url, { params: { type: "PROFORMA_INVOICE" } });
+    expect(axiosInstance.get).toHaveBeenCalledWith(url, { params: { type: "INVOICE" } });
+    expect(axiosInstance.post).not.toHaveBeenCalled();
+  });
+
+  it("package rows open the package invoice", async () => {
+    await click("Proforma invoice for booking GPKG-36");
+    await click("Tax invoice for booking GPKG-36");
+
+    const url = "/api/package-bookings/36/pdf";
+    expect(axiosInstance.get).toHaveBeenCalledWith(url, { params: { type: "INVOICE", proforma: true } });
+    expect(axiosInstance.get).toHaveBeenCalledWith(url, { params: { type: "INVOICE", proforma: false } });
     expect(axiosInstance.post).not.toHaveBeenCalled();
   });
 

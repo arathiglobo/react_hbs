@@ -565,11 +565,11 @@ export default function Invoice() {
   // row carries a non-AED display currency + converted amount, render that;
   // otherwise fall back to the AED total.
   //
-  // billed = true shows what is still invoiced: the backend's invoiceAmount
-  // (invoiceDisplayAmount in the display currency) is 0 — or only the
-  // non-refundable rooms' share — for a booking cancelled on or before its
-  // deadline, in-house or supplier. Rows without it (other booking types,
-  // older API) show the booking total.
+  // billed = true shows the total of the row's Proforma / Tax PDF: the
+  // backend's invoiceAmount (invoiceDisplayAmount in the display currency).
+  // It is lower than the booking total when a cancellation kept only part of
+  // it, or when a UAE agent's hotel invoice leaves the VAT out. Rows without
+  // it show the booking total.
   //
   // bookingAmountParts holds the rule; formatBookingAmount renders it for the
   // grid and the Excel export writes the currency and number separately.
@@ -609,13 +609,17 @@ export default function Invoice() {
   };
 
   // Tooltip on the amount cell, so a 0.00 (or reduced) amount explains itself.
-  const amountTitle = (invoice) =>
-    invoice?.cancelledBeforeDeadline
-      ? `Cancelled before the deadline. Booking value: ${formatBookingAmount(
-          invoice,
-          false,
-        )}`
+  const amountTitle = (invoice) => {
+    const bookingValue = formatBookingAmount(invoice, false);
+    if (invoice?.cancelledBeforeDeadline) {
+      return `Cancelled before the deadline. Booking value: ${bookingValue}`;
+    }
+    const isCancelled =
+      invoice?.cancelled || invoice?.confirmationStatus === "Cancelled";
+    return isCancelled && bookingValue !== formatBookingAmount(invoice)
+      ? `Cancelled. Booking value: ${bookingValue}`
       : formatBookingAmount(invoice);
+  };
 
   // Every invoice for the source and criteria the list was last loaded with —
   // all pages, not only the rows on screen. Same endpoints as the grid.
@@ -942,23 +946,64 @@ export default function Invoice() {
     </Popover>
   );
 
-  // Offline rows carry the offline booking's own id (offline bookings are
-  // numbered in their own table), which the hotel invoice endpoint would read
-  // as a different, hotel booking — INV-GLB-0036 (id 36) opened hotel booking
-  // 36's invoice. They use the offline booking's PDF instead: the same
-  // invoice its detail page (/booking-details/offline-booking/:id) shows.
-  const isOfflineRow = (invoice) =>
-    String(invoice?.bookingType || "").trim().toLowerCase() === "offline";
-
-  const offlineInvoicePdf = (invoice, type) =>
-    axiosInstance.get(`/api/offline_booking/${invoice.bookingId}/pdf`, {
-      params: { type },
+  // Only Hotel, 24 Hours, Last Minute and Religious rows are hotel bookings.
+  // Every other type is numbered in its own table, so the hotel invoice
+  // endpoint would read its id as a different, hotel booking — INV-GLB-0036
+  // (id 36) opened hotel booking 36's invoice. They use their own invoice
+  // instead, the one their detail page shows, so its total matches the row.
+  const ownInvoicePdf = (path, proformaType, taxType) => (id, isTax) =>
+    axiosInstance.get(path.replace(":id", id), {
+      params: { type: isTax ? taxType : proformaType },
     });
+
+  const OWN_INVOICE_BY_TYPE = {
+    offline: ownInvoicePdf("/api/offline_booking/:id/pdf", "INVOICE", "TAX"),
+    "long stay": ownInvoicePdf(
+      "/api/longStayBooking/:id/pdf",
+      "PROFORMA_INVOICE",
+      "INVOICE",
+    ),
+    "day stay": ownInvoicePdf(
+      "/api/day-stay-bookings/:id/pdf",
+      "PROFORMA_INVOICE",
+      "INVOICE",
+    ),
+    "government employee": ownInvoicePdf(
+      "/api/gov-employee-booking/:id/document",
+      "PROFORMA_INVOICE",
+      "INVOICE",
+    ),
+    student: ownInvoicePdf(
+      "/api/student-booking/:id/document",
+      "PROFORMA_INVOICE",
+      "INVOICE",
+    ),
+    "senior citizen": ownInvoicePdf(
+      "/api/senior-citizen-booking/:id/document",
+      "PROFORMA_INVOICE",
+      "INVOICE",
+    ),
+    "build your own package": ownInvoicePdf(
+      "/api/make-your-own-package-v2/:id/pdf",
+      "PROFORMA_INVOICE",
+      "INVOICE",
+    ),
+    "package booking": (id, isTax) =>
+      axiosInstance.get(`/api/package-bookings/${id}/pdf`, {
+        params: { type: "INVOICE", proforma: !isTax },
+      }),
+  };
+
+  // The booking type's own invoice request, or undefined for hotel bookings.
+  const ownInvoiceOf = (invoice) =>
+    OWN_INVOICE_BY_TYPE[
+      String(invoice?.bookingType || "").trim().toLowerCase()
+    ];
 
   const handleInvoiceVoucherClick = async (invoice) => {
     try {
-      const offline = isOfflineRow(invoice);
-      const invoiceId = offline
+      const ownInvoice = ownInvoiceOf(invoice);
+      const invoiceId = ownInvoice
         ? invoice.bookingId
         : invoice.bookingId ||
           invoice.hotelId ||
@@ -971,8 +1016,8 @@ export default function Invoice() {
       }
 
       setPdfLoading(true);
-      const response = offline
-        ? await offlineInvoicePdf(invoice, "INVOICE")
+      const response = ownInvoice
+        ? await ownInvoice(invoiceId, false)
         : await axiosInstance.post(
             `/api/invoice-generation/generate/${invoiceId}?invoiceType=PROFORMA`,
           );
@@ -996,8 +1041,8 @@ export default function Invoice() {
 
   const handleTaxVoucherClick = async (invoice) => {
     try {
-      const offline = isOfflineRow(invoice);
-      const invoiceId = offline
+      const ownInvoice = ownInvoiceOf(invoice);
+      const invoiceId = ownInvoice
         ? invoice.bookingId
         : invoice.bookingId ||
           invoice.hotelId ||
@@ -1010,8 +1055,8 @@ export default function Invoice() {
       }
 
       setPdfLoading(true);
-      const response = offline
-        ? await offlineInvoicePdf(invoice, "TAX")
+      const response = ownInvoice
+        ? await ownInvoice(invoiceId, true)
         : await axiosInstance.post(
             `/api/invoice-generation/generate/${invoiceId}?invoiceType=TAX`,
           );
