@@ -3,11 +3,13 @@ import { Alert, Button, Form, Table } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import axiosInstance from "../../components/AxiosInstance";
 import { API, aed, askReason, call, KIND, METHOD, openPdf, Page, Section, StatusBadge, when } from "./saasUi";
+import useSaasModule from "../../hooks/useSaasModule"; // SAAS-LEDGER
 
 const thisMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dubai" }).format(new Date()).slice(0, 7);
 
 /** Platform administrators: invoices and payments of every company, and whether the two agree. */
 export default function SaasBilling() {
+  const { ledger } = useSaasModule(); // SAAS-LEDGER: the Ledger link only while hbs.saas.ledger.enabled is on
   const [invoices, setInvoices] = useState([]);
   const [payments, setPayments] = useState([]);
   const [creditNotes, setCreditNotes] = useState([]); // SAAS-CREDIT-NOTE
@@ -61,7 +63,13 @@ export default function SaasBilling() {
 
   return (
     <Page title="Billing and payments" back="/saas/companies" loading={loading}
-      actions={<Form.Control size="sm" type="search" aria-label="Search" placeholder="Company, invoice or payment" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />}>
+      // actions={<Form.Control size="sm" type="search" aria-label="Search" placeholder="Company, invoice or payment" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />}>
+      actions={(
+        <>
+          {ledger && <Link className="btn btn-sm btn-outline-primary" to="/saas/ledger">Ledger</Link>}{/* SAAS-LEDGER */}
+          <Form.Control size="sm" type="search" aria-label="Search" placeholder="Company, invoice or payment" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
+        </>
+      )}>
       <Section title="Monthly check" actions={<Form.Control size="sm" type="month" aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} />}>
         {check && (
           <>

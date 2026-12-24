@@ -31,6 +31,7 @@ import SaasNewCompany from "./pages/saas/SaasNewCompany";
 import SaasBilling from "./pages/saas/SaasBilling";
 import CompanySettings from "./pages/saas/CompanySettings";
 import Billing from "./pages/saas/Billing";
+import SaasLedger from "./pages/saas/SaasLedger"; // SAAS-LEDGER (R-19)
 import Designations from "./pages/master/Designation";
 import HotelSearch from "./pages/HotelSearch";
 import HotelSearch24Hour from "./pages/HotelSearch24Hour";
@@ -562,6 +563,8 @@ export default function App() {
         <Route path="/saas/companies" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasCompanies /></PrivateRoute>} />
         <Route path="/saas/companies/new" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasNewCompany /></PrivateRoute>} />
         <Route path="/saas/billing" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasBilling /></PrivateRoute>} />
+        {/* SAAS-LEDGER (R-19): the page answers "not available" while hbs.saas.ledger.enabled is off */}
+        <Route path="/saas/ledger" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasLedger /></PrivateRoute>} />
         <Route path="/company-settings" element={<PrivateRoute roles={["admin"]}><CompanySettings /></PrivateRoute>} />
         <Route path="/saas/companies/:id" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasCompany /></PrivateRoute>} />
         <Route path="/saas/plans" element={<PrivateRoute roles={["super_admin", "great_admin"]}><SaasPlans /></PrivateRoute>} />

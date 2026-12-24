@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Form, Table } from "react-bootstrap";
 import { useSearchParams } from "react-router-dom";
 import axiosInstance from "../../components/AxiosInstance";
-import { aed, askReason, call, KIND, METHOD, openPdf, Page, period, Section, StatusBadge, when } from "./saasUi";
+// import { aed, askReason, call, KIND, METHOD, openPdf, Page, period, Section, StatusBadge, when } from "./saasUi";
+import { aed, askReason, call, KIND, METHOD, openPdf, Page, period, Section, Statement, StatusBadge, when } from "./saasUi"; // SAAS-LEDGER: and Statement
+import useSaasModule from "../../hooks/useSaasModule"; // SAAS-LEDGER
 
 const API = "/api/company/subscription";
 const POLL_MS = 10000; // the server asks CC Avenue at most every 10 seconds
@@ -32,6 +34,8 @@ export default function Billing() {
   const [invoices, setInvoices] = useState([]);
   const [payments, setPayments] = useState([]);
   const [creditNotes, setCreditNotes] = useState([]); // SAAS-CREDIT-NOTE
+  const { ledger } = useSaasModule(); // SAAS-LEDGER: the account statement only while hbs.saas.ledger.enabled is on
+  const [statement, setStatement] = useState(null); // SAAS-LEDGER
   const [plans, setPlans] = useState([]);
   const [wish, setWish] = useState({ planId: "", billingPeriod: "MONTH", note: "" });
   const [payment, setPayment] = useState(null);
@@ -55,6 +59,16 @@ export default function Billing() {
   useEffect(() => {
     load();
   }, [load]);
+  // SAAS-LEDGER (R-19): read again whenever the invoices and payments are; quiet when it is not there
+  useEffect(() => {
+    let stale = false;
+    if (ledger && own?.status) {
+      axiosInstance.get(`${API}/statement`).then((r) => !stale && setStatement(r.data)).catch(() => !stale && setStatement(null));
+    } else setStatement(null);
+    return () => {
+      stale = true;
+    };
+  }, [ledger, own, invoices, payments]);
 
   useEffect(() => {
     if (!order) return undefined;
@@ -171,6 +185,11 @@ export default function Billing() {
                   ))}
                 </tbody>
               </Table>
+            </Section>
+          )}
+          {statement && (
+            <Section title="Account statement">{/* SAAS-LEDGER (R-19) */}
+              <Statement data={statement} />
             </Section>
           )}
           {payments.length > 0 && (

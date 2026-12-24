@@ -3,10 +3,12 @@ import { Alert, Button, Form, Table } from "react-bootstrap";
 import { Link, useNavigate } from "react-router-dom";
 import axiosInstance from "../../components/AxiosInstance";
 import { API, aed, askReason, call, Page, Section, StatusBadge, STATUS } from "./saasUi";
+import useSaasModule from "../../hooks/useSaasModule"; // SAAS-LEDGER
 
 /** Platform administrators: every company with its plan, use and open amounts. */
 export default function SaasCompanies() {
   const navigate = useNavigate();
+  const { ledger } = useSaasModule(); // SAAS-LEDGER: the Ledger button only while hbs.saas.ledger.enabled is on
   const [dash, setDash] = useState(null);
   const [rows, setRows] = useState([]);
   const [search, setSearch] = useState("");
@@ -46,6 +48,7 @@ export default function SaasCompanies() {
         <>
           <Button size="sm" variant="outline-primary" onClick={() => navigate("/saas/plans")}>Plans</Button>
           <Button size="sm" variant="outline-primary" onClick={() => navigate("/saas/billing")}>Billing and payments</Button>
+          {ledger && <Button size="sm" variant="outline-primary" onClick={() => navigate("/saas/ledger")}>Ledger</Button>}
           <Button size="sm" variant="outline-primary" onClick={() => navigate("/saas/settings")}>Settings</Button>
           <Button size="sm" variant="outline-primary" onClick={() => navigate("/super-admin/admins")}>Company admins</Button>
           <Button size="sm" onClick={() => navigate("/saas/companies/new")}>Add company</Button>

@@ -210,3 +210,12 @@ test("billing: a company asks for another plan", async () => {
   await act(async () => button("Ask for this plan").click());
   expect(axiosInstance.post).toHaveBeenCalledWith("/api/company/subscription/request", { kind: "PLAN", planId: 2, billingPeriod: "MONTH", note: "" });
 });
+
+// SAAS-LEDGER (R-19): with the ledger switched off nothing of it is shown or asked for
+test("ledger switched off: no Ledger button, no statement request", async () => {
+  await show("/saas/companies", "/saas/companies", <SaasCompanies />);
+  expect(button("Ledger")).toBeFalsy();
+  const own = await show("/billing", "/billing", <Billing />);
+  expect(own).not.toContain("Account statement");
+  expect(axiosInstance.get).not.toHaveBeenCalledWith("/api/company/subscription/statement");
+});

@@ -3,7 +3,8 @@ import axiosInstance from "../components/AxiosInstance";
 import { getAuthToken, getUserName, getUserRole } from "../utils/authSession";
 import { isPartnerRole } from "../config/partnerFeatures";
 
-const OFF = { enabled: false, platform: false };
+// const OFF = { enabled: false, platform: false };
+const OFF = { enabled: false, platform: false, ledger: false }; // SAAS-LEDGER: and whether the ledger pages are there
 let asked = null; // { login, answer }: one request per login, however many pages use this
 
 /**
@@ -24,7 +25,8 @@ export default function useSaasModule() {
     if (!asked || asked.login !== login) {
       const answer = axiosInstance
         .get("/api/saas/module-status")
-        .then((res) => (res?.data?.enabled === true ? { enabled: true, platform: res.data.platform === true } : OFF))
+        // .then((res) => (res?.data?.enabled === true ? { enabled: true, platform: res.data.platform === true } : OFF))
+        .then((res) => (res?.data?.enabled === true ? { enabled: true, platform: res.data.platform === true, ledger: res.data.ledger === true } : OFF))
         .catch(() => OFF);
       asked = { login, answer };
     }

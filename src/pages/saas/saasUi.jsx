@@ -1,5 +1,6 @@
 import React from "react";
-import { Badge, Card, Spinner } from "react-bootstrap";
+// import { Badge, Card, Spinner } from "react-bootstrap";
+import { Badge, Card, Spinner, Table } from "react-bootstrap"; // SAAS-LEDGER: and Table for the statement
 import Swal from "sweetalert2";
 import toast from "react-hot-toast";
 import Sidebar from "../../components/Sidebar";
@@ -119,5 +120,50 @@ export async function openPdf(url) {
   const link = URL.createObjectURL(data);
   if (tab) tab.location = link;
   else window.location.assign(link);
+  setTimeout(() => URL.revokeObjectURL(link), 60000);
+}
+
+// SAAS-LEDGER (R-19): one company's account statement, for the platform and for the company itself.
+/** Above zero the company owes it; below zero it is owed back to the company. */
+export function balanceText(v) {
+  const n = Number(v || 0);
+  if (n > 0) return `Owed by the company: ${aed(n)}`;
+  if (n < 0) return `Owed back to the company: ${aed(-n)}`;
+  return "Nothing is open.";
+}
+
+export function Statement({ data, empty = "No entries yet" }) {
+  const rows = data?.rows || [];
+  return (
+    <>
+      <Table responsive size="sm" className="mb-2 align-middle">
+        <thead><tr><th>Date</th><th>What</th><th>Document</th><th className="text-end">Debit</th><th className="text-end">Credit</th><th className="text-end">Balance</th></tr></thead>
+        <tbody>
+          {rows.map((r, n) => (
+            <tr key={n}>
+              <td className="text-nowrap">{r.entryDate}</td><td>{r.description}</td><td>{r.document || "–"}</td>
+              <td className="text-end text-nowrap">{Number(r.debit) > 0 ? aed(r.debit) : ""}</td><td className="text-end text-nowrap">{Number(r.credit) > 0 ? aed(r.credit) : ""}</td>
+              <td className="text-end text-nowrap">{aed(r.balance)}</td>
+            </tr>
+          ))}
+          {rows.length === 0 && <tr><td colSpan={6} className="text-muted">{empty}</td></tr>}
+        </tbody>
+      </Table>
+      <p className="mb-0 fw-semibold">{balanceText(data?.balance)}</p>
+    </>
+  );
+}
+
+/** A file that needs the login token: fetched, then saved under its name. */
+export async function download(url, params, name) {
+  const data = await call(axiosInstance.get(url, { params, responseType: "blob" }));
+  if (!data) return;
+  const link = URL.createObjectURL(data);
+  const a = document.createElement("a");
+  a.href = link;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(link), 60000);
 }

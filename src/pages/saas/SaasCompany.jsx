@@ -5,6 +5,7 @@ import Swal from "sweetalert2";
 import axiosInstance from "../../components/AxiosInstance";
 import { DocumentSettings } from "./CompanySettings";
 import { API, aed, askReason, askValue, call, KIND, openPdf, Page, period, Section, StatusBadge } from "./saasUi";
+import useSaasModule from "../../hooks/useSaasModule"; // SAAS-LEDGER-L2
 
 const lastMonth = () => {
   const d = new Date();
@@ -24,6 +25,7 @@ export default function SaasCompany() {
   const [register, setRegister] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const { ledger } = useSaasModule(); // SAAS-LEDGER-L2: the "paid from" question only while the ledger is on
 
   const load = useCallback(async () => {
     const [company, p] = await Promise.all([call(axiosInstance.get(`${API}/companies/${encodeURIComponent(id)}`)), call(axiosInstance.get(`${API}/plans`))]);
@@ -85,7 +87,14 @@ export default function SaasCompany() {
     if (!reason) return;
     const refundReference = await askValue("Paid back already?", { text: "If the money was already paid back, enter the bank or CC Avenue refund reference. Otherwise leave it empty.", input: "text", inputLabel: "Refund reference (optional)", confirmButtonText: "Issue credit note" });
     if (refundReference === null) return;
-    inv(i, "credit-notes", { amount: Number(amount), reason, refundReference: refundReference.trim() || null }, "Credit note issued");
+    // inv(i, "credit-notes", { amount: Number(amount), reason, refundReference: refundReference.trim() || null }, "Credit note issued");
+    // SAAS-LEDGER-L2 (owner decision L-2): with a refund reference, where the money came from
+    let refundPaidFrom = null;
+    if (ledger && refundReference.trim()) {
+      refundPaidFrom = await askValue("Paid from", { input: "select", inputOptions: { BANK: "From the bank", CCAVENUE: "Taken by CC Avenue from its next payout" }, inputValue: "BANK", confirmButtonText: "Issue credit note" });
+      if (refundPaidFrom === null) return;
+    }
+    inv(i, "credit-notes", { amount: Number(amount), reason, refundReference: refundReference.trim() || null, ...(refundPaidFrom ? { refundPaidFrom } : {}) }, "Credit note issued");
   };
 
   const base = `${API}/companies/${c.id}`;
