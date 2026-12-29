@@ -27,9 +27,7 @@ import {
   FaBed,
   FaMapMarkerAlt,
   FaTicketAlt,
-  FaChild,
   FaInfoCircle,
-  FaArrowLeft,
   FaHotel,
   FaClock,
   FaFire,
@@ -66,20 +64,6 @@ import { useCustomizePage } from "./customizePage/CustomizePageProvider";
 
 export default function TopBar() {
   const location = useLocation();
-  // "Back to Dashboard" shortcut shown on every page except the dashboards
-  // themselves, so a click on any Quick Actions tile (or any other nav) can
-  // always get back to whichever dashboard matches the current login role —
-  // mirrors the same role → dashboard mapping used by PrivateRoute.jsx and
-  // DashboardRedirections.jsx.
-  const DASHBOARD_BY_ROLE = {
-    admin: "/adminDashboard",
-    agent: "/agentDashboard",
-    staff: "/staffDashboard",
-    extranet: "/extranetDashboard",
-    super_admin: "/superAdminDashboard",
-    supplier: "/supplierDashboard",
-    dmc: "/dmcDashboard",
-  };
   const storedRoles = getUserRole()
     .split(",")
     .map((r) => r.trim().toLowerCase())
@@ -88,9 +72,6 @@ export default function TopBar() {
     getCurrentActiveRole().trim().toLowerCase() ||
     storedRoles[0] ||
     "";
-  const backToDashboardPath = DASHBOARD_BY_ROLE[currentRole];
-  const showBackToDashboard =
-    !!backToDashboardPath && location.pathname !== backToDashboardPath;
   const showNotificationBell = ["admin", "super_admin", "agent"].includes(currentRole);
   // Hotel and restaurant extranet logins cannot search hotels, so have nothing to quote.
   const showQuotation = !!currentRole && !["extranet", "restaurant_extranet"].includes(currentRole);
@@ -759,6 +740,8 @@ export default function TopBar() {
     return () => {
       window.removeEventListener("cartUpdated", handleCartUpdate);
     };
+    // The listener is added once, when the top bar opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // AgentDashboard.jsx already shows Quick Actions inline on the page
@@ -966,7 +949,7 @@ export default function TopBar() {
         </>
       )}
       <Dropdown.Divider />
-      <Dropdown.Item href="view-profile">
+      <Dropdown.Item href="/view-profile">
         <FaUser className="me-2" />
         View Profile
       </Dropdown.Item>
