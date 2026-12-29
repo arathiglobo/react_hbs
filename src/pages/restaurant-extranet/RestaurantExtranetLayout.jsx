@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import axiosInstance from "../../components/AxiosInstance";
 import { getAuthToken, getUserName, clearAuthSession } from "../../utils/authSession";
+import { isAuthenticatorSetupError } from "../../utils/twoFactorAccess";
 import { Button, Container, Spinner } from "react-bootstrap";
 import { toast } from "react-hot-toast";
 import {
@@ -65,6 +66,8 @@ const RestaurantExtranetLayout = ({ children, title, subtitle }) => {
         toast.error(data.message || "Could not resolve restaurant for this account.");
       }
     } catch (err) {
+      // Google Authenticator has to be set up: AuthenticatorGate asks for it.
+      if (isAuthenticatorSetupError(err)) return;
       if (err?.response?.status === 401 || err?.response?.status === 403) {
         clearAuthSession();
         toast.error("Session expired. Please log in again.");

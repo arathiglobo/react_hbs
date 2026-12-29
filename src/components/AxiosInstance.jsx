@@ -7,6 +7,7 @@ import {
 } from "./SessionExpired";
 import { getAuthToken, setAuthToken, TAB_SESSION_HEADER, getTabSessionId } from "../utils/authSession";
 import { CLIENT_LOCATION_HEADER, getClientLocationHeader } from "../utils/geoLocation";
+import { AUTHENTICATOR_REQUIRED_EVENT, isAuthenticatorSetupError } from "../utils/twoFactorAccess";
 
 const axiosInstance = axios.create({
   baseURL: process.env.REACT_APP_API_BASE_URL,
@@ -84,6 +85,13 @@ axiosInstance.interceptors.response.use(
     if (!isLoginRequest && error.response?.status === 403 && isAccountInactiveError(error)) {
       clearAuthStorage();
       showAccountInactiveAlert();
+      return Promise.reject(error);
+    }
+
+    // This login has to set up Google Authenticator first. The session itself
+    // is fine, so no refresh: AuthenticatorGate opens the setup window.
+    if (isAuthenticatorSetupError(error)) {
+      window.dispatchEvent(new Event(AUTHENTICATOR_REQUIRED_EVENT));
       return Promise.reject(error);
     }
 

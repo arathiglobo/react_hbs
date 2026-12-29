@@ -60,6 +60,7 @@ const KEYS = {
   currentActiveRole: "currentActiveRole",
   userId: "userId",
   adSessionId: "adSessionId",
+  authenticatorReady: "authenticatorReady",
 };
 
 const read = (key) => {
@@ -91,6 +92,13 @@ export const getUserId = () => read(KEYS.userId);
 export const getAdSessionId = () => read(KEYS.adSessionId);
 
 export const setUserId = (id) => write(KEYS.userId, id);
+
+// This login was checked and needs no Google Authenticator setup (it has one,
+// or does not need one). Only saves components/twoFactor/AuthenticatorGate.jsx
+// from asking on every page load; the server decides on every request.
+export const isAuthenticatorReady = () => read(KEYS.authenticatorReady) === "true";
+export const setAuthenticatorReady = (ready = true) =>
+  write(KEYS.authenticatorReady, ready ? "true" : null);
 
 // Restaurant-extranet sign-in (pages/restaurant-extranet/RestaurantExtranetLogin.jsx)
 // keeps its own token under separate keys so it never replaces the admin /
@@ -140,6 +148,8 @@ export function setAuthSession({ token, roles, username }) {
   write(KEYS.authToken, token);
   write(KEYS.userRole, Array.isArray(roles) ? roles.join(",") : roles);
   write(KEYS.userName, username);
+  // A new login is checked again.
+  write(KEYS.authenticatorReady, null);
 
   const newAdSessionId =
     typeof crypto !== "undefined" && crypto.randomUUID
@@ -161,6 +171,7 @@ export function clearAuthSession() {
   write(KEYS.currentActiveRole, null);
   write(KEYS.userId, null);
   write(KEYS.adSessionId, null);
+  write(KEYS.authenticatorReady, null);
   // Supplier / DMC approved-feature snapshot (hooks/usePartnerAccess.js) and
   // the RegionalClock country cache are keyed/guarded by username already,
   // but drop them too so a subsequent login in this tab never has a stale

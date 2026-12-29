@@ -29,8 +29,8 @@ function AuthenticatorStatus({ user }) {
 }
 
 // Super Admin → User Management → Reset Authenticator. For a user who lost the
-// phone with their Google Authenticator: pick the login and remove it, so they
-// can sign in and set it up again.
+// phone with their Google Authenticator: pick the login and remove it. At the
+// next sign-in the user has to set it up again (AuthenticatorGate).
 //   GET  /api/super-admin/authenticators                     → every login
 //   POST /api/super-admin/authenticators/reset { username }  → remove it
 export default function ResetAuthenticator() {
@@ -277,8 +277,8 @@ export default function ResetAuthenticator() {
                     </div>
                   </div>
                   <p className="mb-2">
-                    This login will no longer be asked for an authenticator code. The user can set it
-                    up again on a new phone from Two-Factor Authentication.
+                    The current authenticator will stop working for this login. At the next sign-in
+                    the user will be asked to set it up again on a new phone.
                   </p>
                   <p className="mb-0 text-muted small">
                     Make sure the request really came from this user before you continue.

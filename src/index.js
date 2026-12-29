@@ -12,6 +12,7 @@ import { startGeoTracking } from './utils/geoLocation';
 import { purgeLegacyRestaurantExtranetStorage } from './utils/authSession';
 import PageFrame from './components/customizePage/PageFrame';
 import { CustomizePageProvider } from './components/customizePage/CustomizePageProvider';
+import AuthenticatorGate from './components/twoFactor/AuthenticatorGate';
 import { adoptFrameContext, getFrameHost, shouldHostFrame } from './utils/pageLayoutRuntime';
 
 // Customize Page: with a page size or scale chosen, this tab only draws a frame
@@ -40,11 +41,13 @@ root.render(
     <PageFrame />
   ) : (
     <BrowserRouter>
-      <CustomizePageProvider>
-        <FeatureFlagsProvider>
-          <App />
-        </FeatureFlagsProvider>
-      </CustomizePageProvider>
+      <AuthenticatorGate>
+        <CustomizePageProvider>
+          <FeatureFlagsProvider>
+            <App />
+          </FeatureFlagsProvider>
+        </CustomizePageProvider>
+      </AuthenticatorGate>
     </BrowserRouter>
   )
 );

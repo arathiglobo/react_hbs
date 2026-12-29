@@ -6,6 +6,7 @@ import { Form, Button, Card, Alert, Badge, Spinner } from "react-bootstrap";
 import Swal from "sweetalert2";
 import { toast } from "react-hot-toast";
 import axiosInstance from "../../components/AxiosInstance";
+import AuthenticatorSetup from "../../components/twoFactor/AuthenticatorSetup";
 import { canUseAuthenticator } from "../../utils/twoFactorAccess";
 
 /** The main app's TopBar + Sidebar around the page. */
@@ -30,15 +31,18 @@ const AppShell = ({ children }) => (
  * Self-service management of the TOTP second factor (Google Authenticator), multi-device.
  *
  * Three states drive the layout:
- *   - qrCode set        -> mid-enrollment: show the QR + first-code confirmation
- *   - not enabled       -> offer "Enable" (which asks for password + device name)
- *   - enabled           -> show device list; offer "Add device" and "Turn off"
+ *   - setting up a device -> AuthenticatorSetup (password + name, then QR + code)
+ *   - not enabled         -> offer "Enable"
+ *   - enabled             -> show device list; offer "Add device"
+ *
+ * The authenticator is mandatory (status.mandatory): the only device cannot be
+ * removed and nothing can be turned off, so a new phone is added before the old
+ * one goes. "Turn off" only shows when the server has made it optional. A login
+ * without an authenticator does not get here: AuthenticatorGate asks for it first.
  *
  * Every listed device is a real row on the backend with its own secret and
  * its own name, so removing one only removes that enrolment — the user's other
- * authenticators keep working. Removing the LAST device auto-disables 2FA
- * (the backend flips the flag), which the page picks up on the next status
- * refresh.
+ * authenticators keep working.
  *
  * Errors return 400 (never 401/403), so they land inline instead of tripping
  * the axios session-expired flow.
@@ -50,18 +54,9 @@ const TwoFactorAuthSettings = ({ Shell }) => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
-  // Enrolment — password + name step, then QR + first code.
+  // Setting up a device; `scanning` once its QR code is on screen.
   const [showSetup, setShowSetup] = useState(false);
-  const [setupPassword, setSetupPassword] = useState("");
-  const [setupDeviceName, setSetupDeviceName] = useState("");
-  const [qrCode, setQrCode] = useState("");
-  const [setupParams, setSetupParams] = useState(null);
-  const [showManualKey, setShowManualKey] = useState(false);
-  const [keyCopied, setKeyCopied] = useState(false);
-  const [setupCode, setSetupCode] = useState("");
-  const [setupError, setSetupError] = useState("");
-  const [startingSetup, setStartingSetup] = useState(false);
-  const [verifying, setVerifying] = useState(false);
+  const [scanning, setScanning] = useState(false);
 
   // Per-device remove (one form at a time; deviceId identifies which).
   const [removingDeviceId, setRemovingDeviceId] = useState(null);
@@ -97,14 +92,7 @@ const TwoFactorAuthSettings = ({ Shell }) => {
 
   const resetForms = () => {
     setShowSetup(false);
-    setSetupPassword("");
-    setSetupDeviceName("");
-    setQrCode("");
-    setSetupParams(null);
-    setShowManualKey(false);
-    setKeyCopied(false);
-    setSetupCode("");
-    setSetupError("");
+    setScanning(false);
     setRemovingDeviceId(null);
     setRemovePassword("");
     setRemoveError("");
@@ -116,33 +104,6 @@ const TwoFactorAuthSettings = ({ Shell }) => {
 
   const onCodeChange = (setter) => (e) =>
     setter(e.target.value.replace(/\D/g, "").slice(0, 6));
-
-  const formatManualKey = (key) =>
-    (key || "").replace(/\s+/g, "").match(/.{1,4}/g)?.join(" ") || "";
-
-  const copyManualKey = async () => {
-    const key = setupParams?.manualEntryKey || "";
-    if (!key) return;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(key);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = key;
-        ta.setAttribute("readonly", "");
-        ta.style.position = "absolute";
-        ta.style.left = "-9999px";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-      }
-      setKeyCopied(true);
-      setTimeout(() => setKeyCopied(false), 1800);
-    } catch {
-      toast.error("Could not copy the key. Please select and copy it manually.");
-    }
-  };
 
   // Simple relative-time helper for "last used 5 minutes ago" — good enough
   // without pulling a date library in for one label.
@@ -172,77 +133,18 @@ const TwoFactorAuthSettings = ({ Shell }) => {
     });
   };
 
-  const handleStartSetup = async (e) => {
-    e.preventDefault();
-    if (!setupPassword.trim()) {
-      setSetupError("Your password is required.");
-      return;
-    }
-    if (!setupDeviceName.trim()) {
-      setSetupError("Please give this device a name.");
-      return;
-    }
-    setStartingSetup(true);
-    setSetupError("");
-    try {
-      const res = await axiosInstance.post("/api/two-factor/setup", {
-        password: setupPassword,
-        deviceName: setupDeviceName.trim(),
-      });
-      setQrCode(res.data?.qrCodeDataUri || "");
-      setSetupParams({
-        manualEntryKey: res.data?.manualEntryKey || "",
-        account: res.data?.account || "",
-        issuer: res.data?.issuer || "",
-        digits: res.data?.digits || 6,
-        periodSeconds: res.data?.periodSeconds || 30,
-      });
-      setShowManualKey(false);
-      setKeyCopied(false);
-      setSetupPassword("");
-      setSetupCode("");
-    } catch (err) {
-      setSetupError(
-        err?.response?.data?.message ||
-          "Could not start two-factor setup. Please try again.",
-      );
-    } finally {
-      setStartingSetup(false);
-    }
-  };
-
-  const handleVerifySetup = async (e) => {
-    e.preventDefault();
-    if (setupCode.length !== 6) {
-      setSetupError("Enter the 6-digit code from your authenticator app.");
-      return;
-    }
-    setVerifying(true);
-    setSetupError("");
-    try {
-      await axiosInstance.post("/api/two-factor/verify-setup", {
-        otp: setupCode,
-      });
-      const wasEnabled = !!status?.enabled;
-      resetForms();
-      await loadStatus();
-      await Swal.fire({
-        title: wasEnabled ? "Device Added" : "Two-Factor Authentication Enabled",
-        text: wasEnabled
-          ? "You can now sign in with a code from either device."
-          : "You'll be asked for a code from your authenticator app the next time you sign in.",
-        icon: "success",
-        confirmButtonText: "OK",
-      });
-    } catch (err) {
-      setSetupError(
-        err?.response?.data?.message ||
-          "That code wasn't accepted. Please try again.",
-      );
-      setSetupCode("");
-    } finally {
-      setVerifying(false);
-    }
+  const handleSetupDone = async () => {
+    const wasEnabled = !!status?.enabled;
+    resetForms();
+    await loadStatus();
+    await Swal.fire({
+      title: wasEnabled ? "Device Added" : "Two-Factor Authentication Enabled",
+      text: wasEnabled
+        ? "You can now sign in with a code from either device."
+        : "You'll be asked for a code from your authenticator app the next time you sign in.",
+      icon: "success",
+      confirmButtonText: "OK",
+    });
   };
 
   const openRemoveDevice = (deviceId) => {
@@ -343,6 +245,7 @@ const TwoFactorAuthSettings = ({ Shell }) => {
   };
 
   const isEnabled = !!status?.enabled;
+  const isMandatory = !!status?.mandatory;
   const devices = status?.devices || [];
 
   return (
@@ -402,7 +305,7 @@ const TwoFactorAuthSettings = ({ Shell }) => {
                   </div>
 
                   {/* ── Enrolled devices list ── */}
-                  {!qrCode && isEnabled && devices.length > 0 && (
+                  {!scanning && isEnabled && devices.length > 0 && (
                     <div className="mb-3">
                       <div
                         className="fw-semibold mb-2"
@@ -441,7 +344,8 @@ const TwoFactorAuthSettings = ({ Shell }) => {
                                   Last used {formatRelative(device.lastUsedAt)}
                                 </div>
                               </div>
-                              {removingDeviceId !== device.id && (
+                              {removingDeviceId !== device.id &&
+                                !(isMandatory && devices.length === 1) && (
                                 <Button
                                   variant="outline-danger"
                                   size="sm"
@@ -509,267 +413,31 @@ const TwoFactorAuthSettings = ({ Shell }) => {
                     </div>
                   )}
 
-                  {/* ── Mid-enrolment: QR + first code ── */}
-                  {qrCode && (
-                    <div className="mb-4">
-                      <Alert variant="info" className="mb-3">
-                        <strong>Step 1.</strong> Open Google Authenticator and scan this QR
-                        code — or, on a desktop, use the setup key below.
-                        <br />
-                        <strong>Step 2.</strong> Enter the 6-digit code it shows
-                        to confirm.
-                      </Alert>
-
-                      <div className="text-center mb-3">
-                        <img
-                          src={qrCode}
-                          alt="Two-factor authentication QR code"
-                          style={{
-                            width: 200,
-                            height: 200,
-                            border: "1px solid #e0e0e0",
-                            borderRadius: 8,
-                            padding: 8,
-                            background: "#fff",
-                          }}
-                        />
-                      </div>
-
-                      {setupParams?.manualEntryKey && (
-                        <div className="mb-3">
-                          {!showManualKey ? (
-                            <div className="text-center">
-                              <button
-                                type="button"
-                                className="btn btn-link p-0"
-                                style={{ fontSize: 13 }}
-                                onClick={() => setShowManualKey(true)}
-                              >
-                                <i className="fas fa-desktop me-2"></i>
-                                Can't scan? Enter this key manually
-                              </button>
-                            </div>
-                          ) : (
-                            <div
-                              className="border rounded-3 p-3"
-                              style={{ background: "#f8f9fa" }}
-                            >
-                              <div
-                                className="fw-semibold mb-2"
-                                style={{ fontSize: 13 }}
-                              >
-                                Set up on a desktop authenticator
-                              </div>
-                              <div
-                                className="text-muted mb-2"
-                                style={{ fontSize: 12 }}
-                              >
-                                In your authenticator app, add a new entry by
-                                hand and paste this key.
-                              </div>
-
-                              <label
-                                className="text-muted"
-                                style={{ fontSize: 11 }}
-                              >
-                                Setup key
-                              </label>
-                              <div className="d-flex align-items-stretch gap-2 mb-2">
-                                <code
-                                  style={{
-                                    flexGrow: 1,
-                                    padding: "8px 10px",
-                                    background: "#fff",
-                                    border: "1px solid #dee2e6",
-                                    borderRadius: 6,
-                                    fontFamily:
-                                      "ui-monospace, SFMono-Regular, Menlo, monospace",
-                                    fontSize: 13,
-                                    letterSpacing: "0.05em",
-                                    wordBreak: "break-all",
-                                    color: "#212529",
-                                    userSelect: "all",
-                                  }}
-                                >
-                                  {formatManualKey(setupParams.manualEntryKey)}
-                                </code>
-                                <Button
-                                  variant={
-                                    keyCopied
-                                      ? "success"
-                                      : "outline-secondary"
-                                  }
-                                  size="sm"
-                                  type="button"
-                                  onClick={copyManualKey}
-                                  style={{ whiteSpace: "nowrap" }}
-                                >
-                                  <i
-                                    className={
-                                      keyCopied
-                                        ? "fas fa-check me-1"
-                                        : "far fa-copy me-1"
-                                    }
-                                  ></i>
-                                  {keyCopied ? "Copied" : "Copy"}
-                                </Button>
-                              </div>
-
-                              <div
-                                className="d-flex flex-wrap gap-3 text-muted"
-                                style={{ fontSize: 12 }}
-                              >
-                                <span>
-                                  <strong>Account:</strong>{" "}
-                                  {setupParams.account}
-                                </span>
-                                <span>
-                                  <strong>Issuer:</strong>{" "}
-                                  {setupParams.issuer}
-                                </span>
-                                <span>
-                                  <strong>Type:</strong> Time-based
-                                </span>
-                                <span>
-                                  <strong>Digits:</strong>{" "}
-                                  {setupParams.digits}
-                                </span>
-                                <span>
-                                  <strong>Interval:</strong>{" "}
-                                  {setupParams.periodSeconds}s
-                                </span>
-                              </div>
-
-                              <div className="text-end mt-2">
-                                <button
-                                  type="button"
-                                  className="btn btn-link btn-sm p-0"
-                                  style={{ fontSize: 12 }}
-                                  onClick={() => setShowManualKey(false)}
-                                >
-                                  Hide
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      <Form onSubmit={handleVerifySetup}>
-                        <Form.Group className="mb-3" controlId="setupCode">
-                          <Form.Label>Verification code</Form.Label>
-                          <Form.Control
-                            type="text"
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            maxLength={6}
-                            placeholder="000000"
-                            value={setupCode}
-                            onChange={onCodeChange(setSetupCode)}
-                            isInvalid={!!setupError}
-                            style={{
-                              textAlign: "center",
-                              letterSpacing: "0.4em",
-                              fontSize: 20,
-                              fontWeight: 600,
-                            }}
-                          />
-                          {setupError && (
-                            <div className="text-danger small mt-1">
-                              {setupError}
-                            </div>
-                          )}
-                        </Form.Group>
-
-                        <div className="d-flex gap-2">
-                          <Button
-                            variant="primary"
-                            type="submit"
-                            disabled={verifying}
-                            className="flex-grow-1"
-                          >
-                            {verifying ? "Verifying…" : "Confirm device"}
-                          </Button>
-                          <Button
-                            variant="outline-secondary"
-                            type="button"
-                            onClick={resetForms}
-                            disabled={verifying}
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      </Form>
-                    </div>
+                  {isEnabled && isMandatory && !showSetup && (
+                    <p className="text-muted small">
+                      Google Authenticator is required for your account. To
+                      change phones, add the new one first, then remove the old
+                      one.
+                    </p>
                   )}
 
-                  {/* ── Password + device name step (first enable OR add device) ── */}
-                  {!qrCode && showSetup && (
-                    <Form
-                      onSubmit={handleStartSetup}
-                      className="border rounded-3 p-3 mb-3"
-                    >
-                      <div className="fw-semibold mb-2">
-                        {isEnabled ? "Add a new device" : "Confirm it's you"}
-                      </div>
-                      <p className="text-muted small">
-                        {isEnabled
+                  {/* ── Setting up a device (first enable OR add device) ── */}
+                  {showSetup && (
+                    <AuthenticatorSetup
+                      title={isEnabled ? "Add a new device" : "Confirm it's you"}
+                      intro={
+                        isEnabled
                           ? "Give this device a name and enter your password. We'll then show a QR code to scan with Google Authenticator."
-                          : "Enter your password and pick a name for this device. We'll then show a QR code to scan with Google Authenticator."}
-                      </p>
-                      <Form.Group className="mb-3" controlId="setupPassword">
-                        <Form.Label>Password</Form.Label>
-                        <Form.Control
-                          type="password"
-                          placeholder="Enter your password"
-                          value={setupPassword}
-                          onChange={(e) => setSetupPassword(e.target.value)}
-                          isInvalid={!!setupError}
-                        />
-                      </Form.Group>
-                      <Form.Group className="mb-3" controlId="setupDeviceName">
-                        <Form.Label>Device name</Form.Label>
-                        <Form.Control
-                          type="text"
-                          placeholder="e.g. iPhone 15, Work MacBook"
-                          value={setupDeviceName}
-                          maxLength={60}
-                          onChange={(e) => setSetupDeviceName(e.target.value)}
-                          isInvalid={!!setupError}
-                        />
-                        <Form.Text className="text-muted">
-                          Only you see this — it just helps you tell your
-                          devices apart in this list.
-                        </Form.Text>
-                      </Form.Group>
-                      {setupError && (
-                        <div className="text-danger small mb-2">
-                          {setupError}
-                        </div>
-                      )}
-                      <div className="d-flex gap-2">
-                        <Button
-                          variant="primary"
-                          type="submit"
-                          disabled={startingSetup}
-                          className="flex-grow-1"
-                        >
-                          {startingSetup ? "Preparing…" : "Continue"}
-                        </Button>
-                        <Button
-                          variant="outline-secondary"
-                          type="button"
-                          onClick={resetForms}
-                          disabled={startingSetup}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    </Form>
+                          : "Enter your password and pick a name for this device. We'll then show a QR code to scan with Google Authenticator."
+                      }
+                      onScanning={setScanning}
+                      onDone={handleSetupDone}
+                      onCancel={resetForms}
+                    />
                   )}
 
                   {/* ── Not enrolled: primary CTA ── */}
-                  {!qrCode && !isEnabled && !showSetup && (
+                  {!isEnabled && !showSetup && (
                     <div className="d-grid">
                       <Button
                         variant="primary"
@@ -784,7 +452,7 @@ const TwoFactorAuthSettings = ({ Shell }) => {
                   )}
 
                   {/* ── Enrolled: add another device / disable ── */}
-                  {!qrCode && isEnabled && !showSetup && (
+                  {isEnabled && !showSetup && (
                     <div className="d-flex gap-2 mt-2">
                       <Button
                         variant="outline-primary"
@@ -797,21 +465,23 @@ const TwoFactorAuthSettings = ({ Shell }) => {
                         <i className="fas fa-plus me-2"></i>
                         Add a device
                       </Button>
-                      <Button
-                        variant="outline-danger"
-                        className="flex-grow-1"
-                        onClick={() => {
-                          resetForms();
-                          setShowDisable(true);
-                        }}
-                      >
-                        Turn off
-                      </Button>
+                      {!isMandatory && (
+                        <Button
+                          variant="outline-danger"
+                          className="flex-grow-1"
+                          onClick={() => {
+                            resetForms();
+                            setShowDisable(true);
+                          }}
+                        >
+                          Turn off
+                        </Button>
+                      )}
                     </div>
                   )}
 
                   {/* ── Disable-all form ── */}
-                  {!qrCode && isEnabled && showDisable && (
+                  {isEnabled && !isMandatory && showDisable && (
                     <Form
                       onSubmit={handleDisable}
                       className="border rounded-3 p-3 mt-3"

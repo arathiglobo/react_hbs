@@ -1,7 +1,14 @@
 import { getUserRole } from "./authSession";
 
+/** Fired on window when the server refuses a request until the authenticator is set up. */
+export const AUTHENTICATOR_REQUIRED_EVENT = "hbs:authenticator-required";
+
+/** The reply of the backend's AuthenticatorRequiredFilter. */
+export const isAuthenticatorSetupError = (error) =>
+  error?.response?.status === 403 && error.response.data?.authenticatorSetupRequired === true;
+
 /**
- * True when this login may set up Google Authenticator: every login except a
+ * True when this login uses Google Authenticator: every login except a
  * super admin. Same rule as the backend (AgentRoleUtils.canUseAuthenticator),
  * which refuses the setup endpoints otherwise and never asks a super admin for
  * a code.

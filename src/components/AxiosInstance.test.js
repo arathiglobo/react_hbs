@@ -5,6 +5,7 @@ import axios from "axios";
 import axiosInstance from "./AxiosInstance";
 import { clearAuthStorage, showSessionExpiredAlert } from "./SessionExpired";
 import { getAuthToken, getTabSessionId, setAuthToken, TAB_SESSION_HEADER } from "../utils/authSession";
+import { AUTHENTICATOR_REQUIRED_EVENT } from "../utils/twoFactorAccess";
 
 // axios 1.x's package entry is an ES module, which this Jest (27) cannot load;
 // its CommonJS browser build is the same library.
@@ -134,6 +135,33 @@ describe("S:SEC-08 silent refresh on an expired access token", () => {
     });
     expect(refresh).not.toHaveBeenCalled();
     expect(showSessionExpiredAlert).not.toHaveBeenCalled();
+  });
+});
+
+describe("Google Authenticator still has to be set up", () => {
+  const opened = jest.fn();
+  beforeEach(() => {
+    sessionStorage.clear();
+    setAuthToken(NEW);
+    window.addEventListener(AUTHENTICATOR_REQUIRED_EVENT, opened);
+  });
+  afterEach(() => {
+    window.removeEventListener(AUTHENTICATOR_REQUIRED_EVENT, opened);
+    jest.restoreAllMocks();
+  });
+
+  test("the setup window is asked for; the session is neither refreshed nor ended", async () => {
+    const refresh = jest.spyOn(axios, "post");
+    axiosInstance.defaults.adapter = (config) =>
+      reply(config, 403, { message: "Google Authenticator is required.", authenticatorSetupRequired: true });
+
+    await expect(axiosInstance.get("/api/bookings")).rejects.toMatchObject({ response: { status: 403 } });
+
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(clearAuthStorage).not.toHaveBeenCalled();
+    expect(showSessionExpiredAlert).not.toHaveBeenCalled();
+    expect(getAuthToken()).toBe(NEW);
   });
 });
 
