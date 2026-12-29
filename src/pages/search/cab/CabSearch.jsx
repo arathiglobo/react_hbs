@@ -28,6 +28,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import Select from "react-select";
 import AgentSelect from "../../../components/AgentSelect";
+import { ACTIVE_AGENT_LIST_URL } from "../../../utils/agentOptions";
 import axiosInstance from "../../../components/AxiosInstance";
 import { logAgentSearch } from "../../../utils/agentSearchLog";
 import { hidesSupplierNames } from "../../../utils/supplierDisplay";
@@ -403,7 +404,7 @@ export const CabSearch = () => {
 
   const loadAgents = async () => {
     try {
-      const res = await axiosInstance.get("/api/agent?activeOnly=true");
+      const res = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
       setAgents(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error("Failed to load agents:", err);

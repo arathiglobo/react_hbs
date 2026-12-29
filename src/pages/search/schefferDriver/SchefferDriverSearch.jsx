@@ -4,6 +4,8 @@ import { FaCar, FaSearch, FaClock, FaRoad, FaEye } from "react-icons/fa";
 import { useLocation, useNavigate } from "react-router-dom";
 import Select from "react-select";
 import axiosInstance from "../../../components/AxiosInstance";
+import AgentSelect from "../../../components/AgentSelect";
+import { ACTIVE_AGENT_LIST_URL } from "../../../utils/agentOptions";
 import { logAgentSearch } from "../../../utils/agentSearchLog";
 import { toast } from "react-hot-toast";
 import Sidebar from "../../../components/Sidebar";
@@ -236,7 +238,7 @@ export const SchefferDriverSearch = () => {
 
   const loadAgents = async () => {
     try {
-      const res = await axiosInstance.get("/api/agent?activeOnly=true");
+      const res = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
       setAgents(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error("Failed to load agents:", err);
@@ -827,39 +829,15 @@ export const SchefferDriverSearch = () => {
                           <Form.Label className="fw-semibold text-dark">
                             Agent <span className="text-danger">*</span>
                           </Form.Label>
-                          <Select
-  options={agents.map((a) => ({
-    value: a.id,
-    label: a.companyName,
-  }))}
-  value={
-    agents
-      .map((a) => ({
-        value: a.id,
-        label: a.companyName,
-      }))
-      .find((a) => String(a.value) === String(agent)) || null
-  }
-  onChange={(selected) => {
-    setAgent(selected ? selected.value : "");
-    if (selected) clearError("agent");
-  }}
-  placeholder="Select Agent"
-  isSearchable
-  isClearable
-  menuPortalTarget={document.body}
-  styles={{
-    ...customSelectStyles,
-    control: (base) => ({
-      ...customSelectStyles.control(base),
-      borderColor: validationErrors.agent ? "#dc3545" : "#dee2e6",
-    }),
-    menuPortal: (base) => ({
-      ...base,
-      zIndex: 9999,
-    }),
-  }}
-/>
+                          <AgentSelect
+                            agents={agents}
+                            value={agent}
+                            isInvalid={!!validationErrors.agent}
+                            onChange={(id) => {
+                              setAgent(id);
+                              if (id) clearError("agent");
+                            }}
+                          />
                           {validationErrors.agent && (
                             <div className="text-danger small mt-1">
                               {validationErrors.agent}

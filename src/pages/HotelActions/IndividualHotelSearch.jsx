@@ -16,6 +16,8 @@ import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import Select from "react-select";
 import axiosInstance from "../../components/AxiosInstance";
+import AgentSelect from "../../components/AgentSelect";
+import { ACTIVE_AGENT_LIST_URL } from "../../utils/agentOptions";
 import {
   FaLightbulb,
   FaSearch,
@@ -347,7 +349,7 @@ export default function IndividualHotelSearch() {
 
   const agentList = async () => {
     try {
-      const response = await axiosInstance.get("/api/agent?activeOnly=true");
+      const response = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
       setAgents(response.data);
     } catch (error) {
       console.log("error for agent axios list:", error);
@@ -741,21 +743,16 @@ export default function IndividualHotelSearch() {
                       <Form.Label className="fw-semibold text-dark">
                         👤 Agent
                       </Form.Label>
-                      <Form.Select
-                        className="form-control-modern"
+                      <AgentSelect
+                        variant="form"
+                        controlClassName="form-control-modern"
+                        agents={agents}
                         value={agent}
-                        onChange={(e) => {
-                          setAgent(e.target.value);
-                          if (e.target.value) clearError("agent");
+                        onChange={(id) => {
+                          setAgent(id);
+                          if (id) clearError("agent");
                         }}
-                      >
-                        <option value="">Select Agent</option>
-                        {agents.map((agent) => (
-                          <option key={agent.id} value={agent.id}>
-                            {agent.companyName}
-                          </option>
-                        ))}
-                      </Form.Select>
+                      />
                       {errors.agent && (
                         <div className="text-danger small mt-1">
                           {errors.agent}

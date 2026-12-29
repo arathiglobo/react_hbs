@@ -13,6 +13,7 @@ import Sidebar from "../components/Sidebar";
 import TopBar from "../components/TopBar";
 import Select from "react-select";
 import AgentSelect from "../components/AgentSelect";
+import { ACTIVE_AGENT_LIST_URL } from "../utils/agentOptions";
 import AgentCreditBalance from "../components/AgentCreditBalance";
 import axiosInstance from "../components/AxiosInstance";
 import { logAgentSearch } from "../utils/agentSearchLog";
@@ -1588,7 +1589,7 @@ export default function HotelSearch({
 
   const agentList = async () => {
     try {
-      const response = await axiosInstance.get("/api/agent?activeOnly=true");
+      const response = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
       setAgents(response.data);
     } catch {
       setAgents([]);

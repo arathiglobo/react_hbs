@@ -4,6 +4,8 @@ import Sidebar from "../../components/Sidebar";
 import Topbar from "../../components/TopBar";
 import RegionalClock from "../../components/RegionalClock";
 import axiosInstance from "../../components/AxiosInstance";
+import AgentSelect from "../../components/AgentSelect";
+import { AGENT_LIST_URL } from "../../utils/agentOptions";
 import { toast } from "react-hot-toast";
 
 const SERVICE_LABEL = {
@@ -98,7 +100,7 @@ export default function AgentIncentiveDashboard() {
     let cancelled = false;
     setAgentsLoading(true);
     axiosInstance
-      .get("/api/agent")
+      .get(AGENT_LIST_URL)
       .then((res) => {
         if (cancelled) return;
         setAgents(Array.isArray(res.data) ? res.data : []);
@@ -264,32 +266,28 @@ export default function AgentIncentiveDashboard() {
                       the agent's incentive summary + profile so the admin
                       doesn't need a separate "Load" click.
                     */}
-                    <Form.Select
-                      style={{ width: 260 }}
-                      value={agentId}
-                      onChange={(e) => {
-                        const id = e.target.value;
-                        setAgentId(id);
-                        if (id) {
-                          fetchAll(id);
-                          fetchAgentProfile(id);
-                        } else {
-                          setSummary(null);
-                          setRows([]);
-                          setAgentProfile(null);
+                    <div style={{ width: 260 }}>
+                      <AgentSelect
+                        variant="form"
+                        agents={agents}
+                        value={agentId}
+                        onChange={(id) => {
+                          setAgentId(id);
+                          if (id) {
+                            fetchAll(id);
+                            fetchAgentProfile(id);
+                          } else {
+                            setSummary(null);
+                            setRows([]);
+                            setAgentProfile(null);
+                          }
+                        }}
+                        isDisabled={agentsLoading}
+                        placeholder={
+                          agentsLoading ? "Loading agents..." : "Select Agent"
                         }
-                      }}
-                      disabled={agentsLoading}
-                    >
-                      <option value="">
-                        {agentsLoading ? "Loading agents..." : "Select Agent"}
-                      </option>
-                      {agents.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.companyName || `Agent #${a.id}`}
-                        </option>
-                      ))}
-                    </Form.Select>
+                      />
+                    </div>
                   </Form>
                 )}
                 <Button

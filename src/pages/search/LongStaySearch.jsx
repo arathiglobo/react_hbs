@@ -16,6 +16,7 @@ import axiosInstance from "../../components/AxiosInstance";
 import { logAgentSearch } from "../../utils/agentSearchLog";
 import AgentBalanceDisplay from "../../components/AgentBalanceDisplay";
 import AgentSelect from "../../components/AgentSelect";
+import { ACTIVE_AGENT_LIST_URL } from "../../utils/agentOptions";
 import AdvertisementCarousel from "../../components/AdvertisementCarousel";
 import AgentCreditBalance from "../../components/AgentCreditBalance";
 import DateInput from "../../components/DateInput";
@@ -816,7 +817,7 @@ export default function LongStaySearch() {
 
   const agentList = async () => {
     try {
-      const response = await axiosInstance.get("/api/agent?activeOnly=true");
+      const response = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
       setAgents(response.data || []);
     } catch {
       setAgents([]);

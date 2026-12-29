@@ -20,6 +20,7 @@ import Sidebar from "../../../components/Sidebar";
 import TopBar from "../../../components/TopBar";
 import axiosInstance from "../../../components/AxiosInstance";
 import AgentSelect from "../../../components/AgentSelect";
+import { ACTIVE_AGENT_LIST_URL } from "../../../utils/agentOptions";
 import FlightLocationSelect from "./FlightLocationSelect";
 import CountrySelect from "./CountrySelect";
 import FlightResults from "./FlightResults";
@@ -98,7 +99,7 @@ const FlightSearch = () => {
   useEffect(() => {
     let cancelled = false;
     axiosInstance
-      .get("/api/agent?activeOnly=true")
+      .get(ACTIVE_AGENT_LIST_URL)
       .then((res) => {
         if (cancelled) return;
         const data = Array.isArray(res.data) ? res.data : [];

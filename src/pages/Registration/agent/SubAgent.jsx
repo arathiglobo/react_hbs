@@ -8,6 +8,7 @@ import Swal from "sweetalert2";
 import { FaEdit, FaTrash, FaPlus, FaSearch, FaChevronDown, FaUndo, FaTimes, FaCheck, FaSignInAlt, FaCreditCard, FaEye, FaEyeSlash, FaToggleOn, FaToggleOff } from "react-icons/fa";
 import { formatDateTimeDisplay } from "../../../utils/dateUtils";
 import AgentSelect from "../../../components/AgentSelect";
+import { AGENT_LIST_URL } from "../../../utils/agentOptions";
 import { escapeHtml } from "../../../utils/safeHtml";
 
 // Searchable Select Component for large lists
@@ -376,7 +377,7 @@ export default function SubAgent() {
   // an agent login is always its own sub agents' parent.
   const fetchAgents = async () => {
     try {
-      const res = await axiosInstance.get("/api/agent");
+      const res = await axiosInstance.get(AGENT_LIST_URL);
       setAgents(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error("Error fetching agents", err);

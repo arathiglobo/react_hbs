@@ -15,6 +15,8 @@ import {
 import Sidebar from "../../components/Sidebar";
 import Topbar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
+import AgentSelect from "../../components/AgentSelect";
+import { AGENT_LIST_URL } from "../../utils/agentOptions";
 import { toast } from "react-hot-toast";
 import Swal from "sweetalert2";
 import {
@@ -116,6 +118,21 @@ const MODULES = [
 // Same limits as AgentCreditAdjustmentRequestDTO on the backend.
 const MAX_ADJUST_AMOUNT = 999999999999.99;
 const MAX_ADJUST_REASON = 300;
+// Ledger / credit-account rows carry only the agent's id and name; the city
+// and country come from the agent list, matched by agent id.
+const toAgentRows = (rows, details) => {
+  const byId = new Map(details.map((d) => [String(d.id), d]));
+  return rows.map((row) => {
+    const detail = byId.get(String(row.agentId));
+    return {
+      id: row.agentId,
+      companyName: row.agentName,
+      provinceName: detail?.provinceName,
+      countryName: detail?.countryName,
+    };
+  });
+};
+
 const BLANK_ADJUST = { agentId: "", action: "ADD", amount: "", remarks: "" };
 
 // A change an admin made with Add / Deduct credit (the only ADJUSTMENT_*
@@ -204,6 +221,8 @@ export default function AgentLedger() {
   // account (the ledger picker only lists agents that already have lines).
   const [showAdjust, setShowAdjust] = useState(false);
   const [creditAgents, setCreditAgents] = useState([]);
+  // Agent list rows, for the city and country in both agent dropdowns.
+  const [agentDetails, setAgentDetails] = useState([]);
   const [loadingCreditAgents, setLoadingCreditAgents] = useState(false);
   const [adjust, setAdjust] = useState(BLANK_ADJUST);
   const [adjustErrors, setAdjustErrors] = useState({});
@@ -222,6 +241,32 @@ export default function AgentLedger() {
   const [applied, setApplied] = useState(draft);
 
   const isAgentView = data?.scopedToSelf === true;
+  const showAgentPickers = data?.scopedToSelf === false;
+
+  useEffect(() => {
+    if (!showAgentPickers) return undefined;
+    let cancelled = false;
+    axiosInstance
+      .get(AGENT_LIST_URL)
+      .then((res) => {
+        if (!cancelled) setAgentDetails(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch(() => {
+        // Non-fatal: the dropdowns then show the names only.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showAgentPickers]);
+
+  const agentRows = useMemo(
+    () => toAgentRows(agents, agentDetails),
+    [agents, agentDetails]
+  );
+  const creditAgentRows = useMemo(
+    () => toAgentRows(creditAgents, agentDetails),
+    [creditAgents, agentDetails]
+  );
 
   const fetchAgents = useCallback(async () => {
     try {
@@ -654,20 +699,14 @@ export default function AgentLedger() {
                     <Form.Label className="small text-muted mb-1">
                       Agent
                     </Form.Label>
-                    <Form.Select
+                    <AgentSelect
+                      variant="form"
                       size="sm"
+                      agents={agentRows}
                       value={draft.agentId}
-                      onChange={(e) =>
-                        setDraft({ ...draft, agentId: e.target.value })
-                      }
-                    >
-                      <option value="">All agents</option>
-                      {agents.map((a) => (
-                        <option key={a.agentId} value={a.agentId}>
-                          {a.agentName}
-                        </option>
-                      ))}
-                    </Form.Select>
+                      onChange={(id) => setDraft({ ...draft, agentId: id })}
+                      placeholder="All agents"
+                    />
                   </Col>
                 )}
                 <Col xs={6} md={2}>
@@ -951,26 +990,22 @@ export default function AgentLedger() {
 
           <Form.Group className="mb-3">
             <Form.Label className="small text-muted mb-1">Agent</Form.Label>
-            <Form.Select
+            <AgentSelect
+              variant="form"
               size="sm"
+              agents={creditAgentRows}
               value={adjust.agentId}
               isInvalid={!!adjustErrors.agentId}
-              disabled={adjusting || loadingCreditAgents}
-              onChange={(e) => setAdjustField("agentId", e.target.value)}
-            >
-              <option value="">
-                {loadingCreditAgents
+              isDisabled={adjusting || loadingCreditAgents}
+              onChange={(id) => setAdjustField("agentId", id)}
+              placeholder={
+                loadingCreditAgents
                   ? "Loading agents…"
                   : creditAgents.length
                   ? "Choose an agent"
-                  : "No agent has a credit account yet"}
-              </option>
-              {creditAgents.map((a) => (
-                <option key={a.agentId} value={a.agentId}>
-                  {a.agentName}
-                </option>
-              ))}
-            </Form.Select>
+                  : "No agent has a credit account yet"
+              }
+            />
             <Form.Control.Feedback type="invalid">
               {adjustErrors.agentId}
             </Form.Control.Feedback>

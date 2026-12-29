@@ -52,6 +52,8 @@ import {
   FaEyeSlash,
 } from "react-icons/fa";
 import axiosInstance from "../components/AxiosInstance";
+import AgentSelect from "../components/AgentSelect";
+import { AGENT_LIST_URL } from "../utils/agentOptions";
 import { toast } from "react-hot-toast";
 import Sidebar from "../components/Sidebar";
 import Topbar from "../components/TopBar";
@@ -411,7 +413,7 @@ const HotelRegistrationActions = () => {
         setNationalityList(nationalityOptions);
 
         // Load agents
-        const agentResponse = await axiosInstance.get("/api/agent");
+        const agentResponse = await axiosInstance.get(AGENT_LIST_URL);
         setAgents(agentResponse.data || []);
 
         // Load states
@@ -2325,19 +2327,14 @@ const HotelRegistrationActions = () => {
                   <Col md={6}>
                     <Form.Group>
                       <Form.Label>Agent</Form.Label>
-                      <Form.Select
+                      <AgentSelect
+                        variant="form"
+                        agents={agents}
                         value={roomSearchForm.agent}
-                        onChange={(e) =>
-                          handleRoomSearchFormChange("agent", e.target.value)
+                        onChange={(id) =>
+                          handleRoomSearchFormChange("agent", id)
                         }
-                      >
-                        <option value="">Select Agent</option>
-                        {agents.map((agent) => (
-                          <option key={agent.id} value={agent.id}>
-                            {agent.companyName}
-                          </option>
-                        ))}
-                      </Form.Select>
+                      />
                       {roomSearchErrors.agent && (
                         <div className="text-danger small mt-1">
                           {roomSearchErrors.agent}

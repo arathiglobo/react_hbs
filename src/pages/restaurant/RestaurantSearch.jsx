@@ -23,6 +23,7 @@ import {
 } from "react-icons/fa";
 import Select from "react-select";
 import AgentSelect from "../../components/AgentSelect";
+import { ACTIVE_AGENT_LIST_URL } from "../../utils/agentOptions";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import Sidebar from "../../components/Sidebar";
@@ -180,7 +181,7 @@ const RestaurantSearch = () => {
     (async () => {
       setAgentsLoading(true);
       try {
-        const res = await axiosInstance.get("/api/agent?activeOnly=true");
+        const res = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
         if (!cancelled) setAgents(Array.isArray(res.data) ? res.data : []);
       } catch (e) {
         if (!cancelled) setAgents([]);

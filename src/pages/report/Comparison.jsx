@@ -1,5 +1,5 @@
 // ✅ ADDED: Additional imports for table, modal, toast, PDF and Excel functionality
-import React, { useEffect, useState,useMemo } from "react";
+import React, { useEffect, useRef, useState,useMemo } from "react";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import BackButton from "../../components/BackButton";
@@ -11,11 +11,90 @@ import autoTable from 'jspdf-autotable';
 import { escapeHtml } from "../../utils/safeHtml";
 import { csvCell } from "../../utils/csvSafe";
 import { compactFilters, emailSentMessage, emailErrorMessage } from "../../utils/reportEmail";
+import { AGENT_LIST_LIMIT, agentLocation, matchesAgentSearch } from "../../utils/agentOptions";
 
 
 // Case- and whitespace-insensitive name comparison
 const sameName = (a, b) =>
   String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+// Agent dropdown of this report: a search box above the A–Z names, each with
+// its city and country. The report works on names, so agents sharing a name are
+// one entry that lists every location registered under it.
+function AgentNameDropdown({ options, locations, value, onSelect, placeholder }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const searchRef = useRef(null);
+
+  useEffect(() => {
+    if (open) searchRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  const handleToggle = (nextOpen) => {
+    setOpen(nextOpen);
+    setSearch("");
+  };
+
+  const matches = options.filter((name) =>
+    matchesAgentSearch(name, (locations.get(name) || []).join(" "), search)
+  );
+  const locationText = (name) => (locations.get(name) || []).join(" / ");
+
+  return (
+    <Dropdown
+      drop="down"
+      show={open}
+      onToggle={handleToggle}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <Dropdown.Toggle variant="outline-secondary" size="sm">
+        {value || placeholder}
+        {value && locationText(value) && (
+          <span className="small ms-2">{locationText(value)}</span>
+        )}
+      </Dropdown.Toggle>
+
+      <Dropdown.Menu
+        flip={false}
+        style={{
+          zIndex: 2000,
+          minWidth: "260px",
+          boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+          border: "1px solid #dee2e6",
+        }}
+      >
+        <div className="px-2 pb-2">
+          <Form.Control
+            ref={searchRef}
+            size="sm"
+            placeholder="Search name, city or country"
+            aria-label="Search agents"
+            autoComplete="off"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter would submit the page's form.
+              if (e.key === "Enter") e.preventDefault();
+            }}
+          />
+        </div>
+        <div style={{ maxHeight: 300, overflowY: "auto" }}>
+          {matches.map((name) => (
+            <Dropdown.Item key={name} onClick={() => onSelect(name)}>
+              {name}
+              {locationText(name) && (
+                <div className="small opacity-75">{locationText(name)}</div>
+              )}
+            </Dropdown.Item>
+          ))}
+          {matches.length === 0 && (
+            <div className="px-3 py-1 text-muted small">No agents found</div>
+          )}
+        </div>
+      </Dropdown.Menu>
+    </Dropdown>
+  );
+}
 
 function Comparison() {
   
@@ -44,7 +123,7 @@ function Comparison() {
   useEffect(()=>{
     const fetchAgents = async ()=>{
       try{
-        const response = await axiosInstance.get("/api/agent")
+        const response = await axiosInstance.get("/api/agent", { params: { limit: AGENT_LIST_LIMIT } })
         setAgentsList(response.data || [])
       }catch(error){
         console.error("Error while fetching agents",error)
@@ -96,18 +175,33 @@ function Comparison() {
     setShowDateInputs(false);
   }, [selectedOption]);
 
-  // Options for Agent/Hotel dropdown
-  const agentOptions = useMemo(() => {
-    if (!agentsList || !Array.isArray(agentsList)) return [];
-    // Same naming as the report rows: company name, else first + last name
-    return [...new Set(agentsList
-      .map(agent => String(
-        agent.companyName?.trim() || agent.agentName || agent.name ||
+  // Agent name -> the "City, Country" of every agent registered under it
+  const agentLocations = useMemo(() => {
+    const locations = new Map();
+    if (!agentsList || !Array.isArray(agentsList)) return locations;
+    agentsList.forEach(agent => {
+      // Same naming as the report rows: company name, else first + last name
+      const name = String(
+        String(agent.companyName ?? "").trim() || agent.agentName || agent.name ||
         [agent.firstName, agent.lastName].filter(Boolean).join(" ")
-      ).trim())
-      .filter(Boolean))]
-      .sort((a, b) => a.localeCompare(b));
+      ).trim();
+      if (!name) return;
+      if (!locations.has(name)) locations.set(name, []);
+      const location = agentLocation(agent);
+      if (location && !locations.get(name).includes(location)) {
+        locations.get(name).push(location);
+      }
+    });
+    return locations;
   }, [agentsList]);
+
+  // Options for Agent/Hotel dropdown
+  const agentOptions = useMemo(
+    () => [...agentLocations.keys()].sort((a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })
+    ),
+    [agentLocations]
+  );
 
   const hotelOptions = useMemo(() => {
     if (!hotelsList || !Array.isArray(hotelsList)) return [];
@@ -384,6 +478,16 @@ function Comparison() {
                     
                     {showDropdown && (
                       <div className="mt-3 mb-4" style={{ position: 'relative' }}>
+                        {selectedOption === "agent" ? (
+                          <AgentNameDropdown
+                            key="agent"
+                            options={agentOptions}
+                            locations={agentLocations}
+                            value={selectedAgentHotel}
+                            onSelect={setSelectedAgentHotel}
+                            placeholder="Select Agent Criteria"
+                          />
+                        ) : (
                         <Dropdown
                           drop="down"
                           flip={false}
@@ -392,7 +496,7 @@ function Comparison() {
                           <Dropdown.Toggle variant="outline-secondary" size="sm">
                             {selectedAgentHotel
                               ? selectedAgentHotel
-                              : `Select ${selectedOption === "agent" ? "Agent" : "Hotel"} Criteria`}
+                              : "Select Hotel Criteria"}
                           </Dropdown.Toggle>
 
                           <Dropdown.Menu
@@ -404,7 +508,7 @@ function Comparison() {
                               border: "1px solid #dee2e6",
                             }}
                           >
-                            {(selectedOption === "agent" ? agentOptions : hotelOptions).map(
+                            {hotelOptions.map(
                               (option, index) => (
                                 <Dropdown.Item
                                   key={index}
@@ -416,6 +520,7 @@ function Comparison() {
                             )}
                           </Dropdown.Menu>
                         </Dropdown>
+                        )}
                       </div>
                     )}
                   </Col>
@@ -449,6 +554,14 @@ function Comparison() {
                           <div className="text-muted small">
                             Please select a {selectedOption === "agent" ? "agent" : "hotel"} first
                           </div>
+                        ) : selectedOption === "agent" ? (
+                          <AgentNameDropdown
+                            options={otherOptions}
+                            locations={agentLocations}
+                            value={selectedOtherEntity}
+                            onSelect={setSelectedOtherEntity}
+                            placeholder="Select Agent to Compare"
+                          />
                         ) : (
                           <Dropdown
                             drop="down"
@@ -458,7 +571,7 @@ function Comparison() {
                             <Dropdown.Toggle variant="outline-secondary" size="sm">
                               {selectedOtherEntity
                                 ? selectedOtherEntity
-                                : `Select ${selectedOption === "agent" ? "Agent" : "Hotel"} to Compare`}
+                                : "Select Hotel to Compare"}
                             </Dropdown.Toggle>
 
                             <Dropdown.Menu
@@ -481,7 +594,7 @@ function Comparison() {
                                 if (availableOptions.length === 0) {
                                   return (
                                     <Dropdown.Item disabled className="text-muted">
-                                      No {selectedOption === "agent" ? "agents" : "hotels"} available
+                                      No hotels available
                                     </Dropdown.Item>
                                   );
                                 }

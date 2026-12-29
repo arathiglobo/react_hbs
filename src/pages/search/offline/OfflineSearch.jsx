@@ -1,9 +1,15 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, Form, Row, Col, Button, Spinner } from "react-bootstrap";
 import Select from "react-select";
 import axiosInstance from "../../../components/AxiosInstance";
 import AgentBalanceDisplay from "../../../components/AgentBalanceDisplay";
+import { formatAgentOption } from "../../../components/AgentSelect";
+import {
+  ACTIVE_AGENT_LIST_URL,
+  agentFilterOption,
+  buildAgentOptions,
+} from "../../../utils/agentOptions";
 import { blockSupplierBooking, isSupplierLogin } from "../../../utils/supplierBookingAccess";
 import Sidebar from "../../../components/Sidebar";
 import TopBar from "../../../components/TopBar";
@@ -363,17 +369,17 @@ const OfflineSearch = ({ editBookingId = null }) => {
   };
 
   // ─────────────────────────────────────────────
-  // API: Fetch Agents (Searchable)
+  // API: Fetch Agents (all of them; the dropdown searches the loaded list)
   // ─────────────────────────────────────────────
-  const fetchAgents = async (searchTerm = "") => {
+  const fetchAgents = async () => {
     setIsLoadingAgents(true);
     try {
-      const response = await axiosInstance.get(`/api/agent?page=0&limit=100&activeOnly=true&search=${searchTerm}`);
-      const options = (response.data || []).map((agent) => ({
-        value: agent.id,
-        label: agent.companyName,
-      }));
-      setAgents(options);
+      const response = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
+      // `value` stays the id as the server sends it: it is compared with the
+      // saved booking's agent id and posted as it is.
+      setAgents(
+        buildAgentOptions(response.data).map((option) => ({ ...option, value: option.id }))
+      );
     } catch (error) {
       console.error("Error fetching agents:", error);
       toast.error("Failed to load agents");
@@ -493,6 +499,10 @@ const OfflineSearch = ({ editBookingId = null }) => {
   // to the logged-in agent by the backend. A change of agent drops the
   // picked staff, since staff belong to one agent.
   const pickedAgentId = formData.agentId?.value || null;
+  // An edited booking brings only its agent's id and name; the loaded list
+  // adds the city and country. An agent no longer listed keeps the saved name.
+  const selectedAgentOption =
+    agents.find((a) => String(a.value) === String(pickedAgentId)) || formData.agentId;
   useEffect(() => {
     const saved = savedAgentStaffRef.current;
     setSelectedAgentStaff(saved && (isAgentRole || saved.agentId === pickedAgentId) ? saved.option : null);
@@ -831,20 +841,6 @@ const OfflineSearch = ({ editBookingId = null }) => {
     }
   };
 
-  // Debounce for agent search
-  const debounce = (func, wait) => {
-    let timeout;
-    return (...args) => {
-      clearTimeout(timeout);
-      timeout = setTimeout(() => func(...args), wait);
-    };
-  };
-
-  const debouncedFetchAgents = useCallback(
-    debounce((inputValue) => fetchAgents(inputValue), 500),
-    []
-  );
-
   // Once the basic booking record exists the criteria form collapses into the
   // sticky summary strip (the supplier-entries panel below stays visible),
   // unless the user chose to modify the criteria.
@@ -950,9 +946,11 @@ const OfflineSearch = ({ editBookingId = null }) => {
                           className={`react-select-premium ${errors.agentId ? "is-invalid-select" : ""}`}
                           classNamePrefix="react-select"
                           options={agents}
-                          value={formData.agentId}
+                          value={selectedAgentOption}
                           onChange={(opt) => handleSelectChange("agentId", opt)}
-                          onInputChange={(val) => debouncedFetchAgents(val)}
+                          filterOption={agentFilterOption}
+                          formatOptionLabel={formatAgentOption}
+                          noOptionsMessage={() => "No agents found"}
                           isLoading={isLoadingAgents}
                           placeholder="Select Agent..."
                           isSearchable

@@ -14,6 +14,7 @@ import Select from "react-select";
 import axiosInstance from "../../components/AxiosInstance";
 import AgentBalanceDisplay from "../../components/AgentBalanceDisplay";
 import AgentSelect from "../../components/AgentSelect";
+import { ACTIVE_AGENT_LIST_URL } from "../../utils/agentOptions";
 import { isSupplierLogin, SUPPLIER_CART_ID } from "../../utils/supplierBookingAccess";
 import AdvertisementCarousel from "../../components/AdvertisementCarousel";
 import { getUserId, getUserName, setUserId } from "../../utils/authSession";
@@ -457,7 +458,7 @@ export default function MakeUrOwnPackageV2() {
 
   const agentList = async () => {
     try {
-      const response = await axiosInstance.get("/api/agent?activeOnly=true");
+      const response = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
       setAgents(response.data);
     } catch (error) {
       console.log("error for agent axios list:", error);

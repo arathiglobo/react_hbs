@@ -28,6 +28,8 @@ import {
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
+import AgentSelect from "../../components/AgentSelect";
+import { ACTIVE_AGENT_LIST_URL } from "../../utils/agentOptions";
 import { isSupplierLogin, SUPPLIER_CART_ID } from "../../utils/supplierBookingAccess";
 
 /**
@@ -103,7 +105,7 @@ const MakePkgV3Form = () => {
 
     // Load agents
     if (!isSupplier) axiosInstance
-      .get("/api/agent?activeOnly=true")
+      .get(ACTIVE_AGENT_LIST_URL)
       .then((r) => setAgentList(Array.isArray(r.data) ? r.data : []))
       .catch(() => setAgentList([]));
 
@@ -288,17 +290,13 @@ const MakePkgV3Form = () => {
                       <Form.Label>
                         Agent <span className="text-danger">*</span>
                       </Form.Label>
-                      <Form.Select
+                      <AgentSelect
+                        variant="form"
+                        agents={agentList}
                         value={agentId}
-                        onChange={(e) => setAgentId(e.target.value)}
-                      >
-                        <option value="">SELECT</option>
-                        {agentList.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.companyName || a.name || `Agent #${a.id}`}
-                          </option>
-                        ))}
-                      </Form.Select>
+                        onChange={setAgentId}
+                        placeholder="SELECT"
+                      />
                     </Col>
                     )}
                     <Col md={3}>

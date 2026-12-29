@@ -13,6 +13,8 @@ import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import Select from "react-select";
 import axiosInstance from "../../components/AxiosInstance";
+import AgentSelect from "../../components/AgentSelect";
+import { ACTIVE_AGENT_LIST_URL } from "../../utils/agentOptions";
 import AgentBalanceDisplay from "../../components/AgentBalanceDisplay";
 import { isSupplierLogin, SUPPLIER_CART_ID } from "../../utils/supplierBookingAccess";
 import {
@@ -172,7 +174,7 @@ export default function MakeUrOwnPackage() {
 
   const agentList = async () => {
     try {
-      const response = await axiosInstance.get("/api/agent?activeOnly=true");
+      const response = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
       setAgents(response.data);
     } catch (error) {
       console.log("error for agent axios list:", error);
@@ -389,22 +391,18 @@ export default function MakeUrOwnPackage() {
                         <FaUser className="me-2" />
                         Agent <span className="text-danger">*</span>
                       </Form.Label>
-                      <Form.Select
+                      <AgentSelect
+                        variant="form"
+                        controlClassName="form-control-modern"
+                        agents={agents}
                         value={agent}
-                        onChange={(e) => {
-                          setAgent(e.target.value);
-                          if (e.target.value) clearError("agent");
+                        onChange={(id) => {
+                          setAgent(id);
+                          if (id) clearError("agent");
                         }}
-                        className="form-control-modern"
+                        placeholder="SELECT"
                         isInvalid={!!errors.agent}
-                      >
-                        <option value="">SELECT</option>
-                        {agents.map((agentItem) => (
-                          <option key={agentItem.id} value={agentItem.id}>
-                            {agentItem.companyName}
-                          </option>
-                        ))}
-                      </Form.Select>
+                      />
                       {errors.agent && (
                         <div className="text-danger small mt-1">
                           {errors.agent}

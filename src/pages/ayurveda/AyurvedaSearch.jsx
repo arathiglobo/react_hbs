@@ -35,6 +35,7 @@ import {
 } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import AgentSelect from "../../components/AgentSelect";
+import { ACTIVE_AGENT_LIST_URL } from "../../utils/agentOptions";
 import { blockSupplierBooking, isSupplierLogin } from "../../utils/supplierBookingAccess";
 import toast from "react-hot-toast";
 import Sidebar from "../../components/Sidebar";
@@ -282,7 +283,7 @@ const AyurvedaSearch = () => {
   useEffect(() => {
     if (isSupplier) return;
     axiosInstance
-      .get("/api/agent?activeOnly=true")
+      .get(ACTIVE_AGENT_LIST_URL)
       .then((res) => {
         const list = Array.isArray(res.data) ? res.data : res.data?.content || [];
         setAgents(list);
