@@ -234,7 +234,36 @@ const subTotalWorking = (entry) => {
   return `${price} × ${qty}`;
 };
 
-const OfflineSearch = () => {
+// GET /api/v1/offline-booking/{id}/details → the "Search Guest" rooms. A
+// booking saved without its rooms gets one room with its total guests.
+const roomsFromBooking = (booking) => {
+  const saved = Array.isArray(booking.rooms) ? booking.rooms : [];
+  if (saved.length > 0) {
+    return saved.map((r) => ({
+      adults: Number(r.adults) || 1,
+      children: Number(r.children) || 0,
+      childAges: r.childAges || [],
+      childNames: r.childNames || [],
+    }));
+  }
+  const ages = String(booking.childAges || "")
+    .split(",")
+    .map((a) => parseInt(a, 10))
+    .filter((a) => Number.isFinite(a));
+  return [
+    {
+      adults: Number(booking.adults) || 1,
+      children: Number(booking.children) || 0,
+      childAges: ages,
+      childNames: booking.childNames || [],
+    },
+  ];
+};
+
+// editBookingId: set by OfflineBookingEdit — the screen opens with that
+// booking (not reconfirmed yet) loaded, and Submit becomes Save Changes.
+const OfflineSearch = ({ editBookingId = null }) => {
+  const isEditMode = Boolean(editBookingId);
   // Agent logins book under themselves — the backend forces the booking to
   // the logged-in agent, so the manual Agent picker is hidden and the
   // agent-required validation is skipped. currentActiveRole isn't set for
@@ -280,6 +309,10 @@ const OfflineSearch = () => {
   // deadline (UAE time) or it is cancelled automatically.
   const [cancellationDeadline, setCancellationDeadline] = useState("");
   const [deadlineError, setDeadlineError] = useState("");
+  // Edit mode, booking confirmed and waiting for Reconfirm: the deadline it
+  // has (may be past already, and is kept then). Null while On Request.
+  const [confirmedDeadline, setConfirmedDeadline] = useState(null);
+  const isConfirmedBooking = confirmedDeadline !== null;
   const navigate = useNavigate();
   // Booking History "Location" of the Submit, as hotel bookings record it.
   const operatorLocation = useOperatorLocation();
@@ -298,19 +331,23 @@ const OfflineSearch = () => {
   const [activeSupplier, setActiveSupplier] = useState("Hotel");
   const [supplierEntries, setSupplierEntries] = useState([]);
   const resultsRef = useRef(null);
+  // Edit mode: the booking is being loaded, and the contact person saved with
+  // it, kept through the agent change that loading it causes.
+  const [isLoadingBooking, setIsLoadingBooking] = useState(isEditMode);
+  const savedAgentStaffRef = useRef(null);
 
   // After the form is submitted and the supplier section appears, jump the
   // viewport down a bit so the operator sees the supplier tabs without
   // having to scroll past the form.
   useEffect(() => {
-    if (!mainBasicId) return;
+    if (!mainBasicId || isEditMode) return;
     const id = window.setTimeout(() => {
       if (resultsRef.current) {
         resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     }, 50);
     return () => window.clearTimeout(id);
-  }, [mainBasicId]);
+  }, [mainBasicId, isEditMode]);
   const fetchNextInvoiceNumber = async () => {
     try {
       const response = await axiosInstance.get("/api/v1/offline-booking/next-invoice-number");
@@ -387,7 +424,65 @@ const OfflineSearch = () => {
     if (!isSupplier) fetchAgents();
     fetchEmployees();
     fetchCurrencies();
-    fetchNextInvoiceNumber();
+    if (!isEditMode) fetchNextInvoiceNumber();
+  }, []);
+
+  // ─────────────────────────────────────────────
+  // Edit mode: load the booking into the form
+  // ─────────────────────────────────────────────
+  const detailsPath = `/booking-details/offline-booking/${editBookingId}`;
+  useEffect(() => {
+    if (!isEditMode) return undefined;
+    let cancelled = false;
+    axiosInstance
+      .get(`/api/v1/offline-booking/${editBookingId}/details`)
+      .then((res) => {
+        if (cancelled) return;
+        const b = res.data?.booking || {};
+        const awaitingReconfirm = b.awaitingReconfirm === true;
+        if (b.editBlockedReason || (b.statusCode !== "ON_REQUEST" && !awaitingReconfirm)) {
+          toast.error(b.editBlockedReason || "This booking can no longer be edited");
+          navigate(detailsPath, { replace: true });
+          return;
+        }
+        const staff = b.agentStaffId
+          ? { value: b.agentStaffId, label: b.agentStaffName || `Sub-user #${b.agentStaffId}` }
+          : null;
+        savedAgentStaffRef.current = { agentId: b.agentId ?? null, option: staff };
+        setSelectedAgentStaff(staff);
+        setFormData((prev) => ({
+          ...prev,
+          agentId: b.agentId ? { value: b.agentId, label: b.agentName || `Agent #${b.agentId}` } : null,
+          refNo: b.refNo || "",
+          customerName: b.customerName || "",
+          contactNo: b.contactNo || "",
+          invoiceNo: b.invoiceNumber || "",
+          bookingDoneBy: b.employeeId
+            ? { value: b.employeeId, label: b.bookingDoneBy || `Employee #${b.employeeId}` }
+            : null,
+          currency: b.currency ? { value: b.currency, label: b.currency } : null,
+        }));
+        setRooms(roomsFromBooking(b));
+        setCommonOrderNote(b.orderNote || "");
+        // "yyyy-MM-dd HH:mm" (UAE) → the datetime-local input's format.
+        const deadline = String(b.cancellationDeadline || "").replace(" ", "T").slice(0, 16);
+        setCancellationDeadline(deadline);
+        setConfirmedDeadline(awaitingReconfirm ? deadline : null);
+        setSavedInvoiceNo(b.invoiceNumber || "");
+        setMainBasicId(b.supplierMainBasicId);
+        setIsLoadingBooking(false);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("Error loading offline booking for editing:", error);
+        toast.error(error.response?.data?.message || "Could not load this booking for editing");
+        navigate(detailsPath, { replace: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Runs once: OfflineBookingEdit remounts this screen for another booking.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ─────────────────────────────────────────────
@@ -399,7 +494,8 @@ const OfflineSearch = () => {
   // picked staff, since staff belong to one agent.
   const pickedAgentId = formData.agentId?.value || null;
   useEffect(() => {
-    setSelectedAgentStaff(null);
+    const saved = savedAgentStaffRef.current;
+    setSelectedAgentStaff(saved && (isAgentRole || saved.agentId === pickedAgentId) ? saved.option : null);
     if (!isAgentRole && !pickedAgentId) {
       setAgentStaffOptions([]);
       return;
@@ -642,7 +738,11 @@ const OfflineSearch = () => {
     // Modify Search is still open: its changes are saved by Update only, so
     // submitting now would lose them without a word.
     if (isEditingSearch) {
-      toast.error("Click Update to save your Modify Search changes, then Submit");
+      toast.error(
+        isEditMode
+          ? "Click Update to save your booking detail changes, then Save Changes"
+          : "Click Update to save your Modify Search changes, then Submit"
+      );
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -650,18 +750,34 @@ const OfflineSearch = () => {
       toast.error("Please add at least one supplier entry");
       return;
     }
+    // An item open for editing is saved by its own button only.
+    if (isEditMode && editingEntry) {
+      toast.error("Update or cancel the item you are editing first");
+      return;
+    }
     // Same-format strings ("yyyy-MM-ddTHH:mm") compare in time order.
     if (!cancellationDeadline) {
       setDeadlineError("Cancellation deadline is required");
       return;
     }
-    if (cancellationDeadline <= uaeNowInputValue()) {
+    if (cancellationDeadline !== confirmedDeadline && cancellationDeadline <= uaeNowInputValue()) {
       setDeadlineError("Cancellation deadline must be later than the current UAE time");
       return;
     }
 
     try {
       setIsSubmitting(true);
+
+      if (isEditMode) {
+        // The booking is already submitted: keep its numbers, save the rest.
+        await axiosInstance.post(`/api/v1/offline-booking/${mainBasicId}/save-changes`, {
+          commonOrderNote,
+          cancellationDeadline,
+        });
+        toast.success("Booking updated");
+        navigate(detailsPath, { replace: true });
+        return;
+      }
 
       const payload = {
         totalQuantity: String(totalQuantity),
@@ -683,7 +799,7 @@ const OfflineSearch = () => {
       console.error("Error final submitting:", error);
       const message = error.response?.data?.message;
       if (message && /deadline/i.test(message)) setDeadlineError(message);
-      toast.error(message || "Failed to submit booking");
+      toast.error(message || (isEditMode ? "Failed to save the booking" : "Failed to submit booking"));
     } finally {
       setIsSubmitting(false);
     }
@@ -740,6 +856,33 @@ const OfflineSearch = () => {
       <div className="d-flex flex-grow-1">
         <Sidebar />
         <main className="flex-grow-1 offline-search-container hs-page">
+          {isEditMode && (
+            <div className="d-flex align-items-center flex-wrap gap-3 mb-3">
+              <Button variant="secondary" size="sm" onClick={() => navigate(detailsPath, { replace: true })}>
+                ← Back
+              </Button>
+              <div>
+                <h4 className="mb-0">Edit Offline Booking{savedInvoiceNo ? ` ${savedInvoiceNo}` : ""}</h4>
+                <div className="text-muted small">
+                  Items and booking details are saved as soon as you add, update or delete them. Save Changes saves the
+                  order notes and the cancellation deadline.
+                </div>
+                {isConfirmedBooking && (
+                  <div className="small fw-semibold" style={{ color: "#b45309" }}>
+                    This booking is confirmed, so the agent has been charged. If the total changes, the difference is
+                    taken from or returned to the agent&apos;s credit straight away. After Reconfirm the booking can no
+                    longer be edited.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          {isLoadingBooking ? (
+            <div className="text-center py-5">
+              <Spinner animation="border" />
+            </div>
+          ) : (
+          <>
           {/* ── Search Card + Ads ── */}
           <div className="d-flex gap-3 align-items-start mb-4 hs-search-ads-row">
             <div className="flex-grow-1" style={{ minWidth: 0 }}>
@@ -775,8 +918,8 @@ const OfflineSearch = () => {
                       window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
                   >
-                    <FaSearch className="me-2" />
-                    Modify Search
+                    {isEditMode ? <FaEdit className="me-2" /> : <FaSearch className="me-2" />}
+                    {isEditMode ? "Edit Booking Details" : "Modify Search"}
                   </Button>
                 </div>
               )}
@@ -1156,7 +1299,7 @@ const OfflineSearch = () => {
                             type="datetime-local"
                             className={deadlineError ? "is-invalid" : ""}
                             value={cancellationDeadline}
-                            min={uaeNowInputValue()}
+                            min={isConfirmedBooking ? undefined : uaeNowInputValue()}
                             onChange={(e) => {
                               setCancellationDeadline(e.target.value);
                               if (deadlineError) setDeadlineError("");
@@ -1164,6 +1307,10 @@ const OfflineSearch = () => {
                           />
                           {deadlineError ? (
                             <div className="text-danger small mt-1">{deadlineError}</div>
+                          ) : isConfirmedBooking ? (
+                            <div className="text-muted small mt-1">
+                              Cancelling before this time refunds the agent&apos;s credit; after it, nothing is refunded.
+                            </div>
                           ) : (
                             <div className="text-muted small mt-1">
                               The booking stays On Request until it is confirmed; if it is not confirmed
@@ -1227,10 +1374,10 @@ const OfflineSearch = () => {
                       {isSubmitting ? (
                         <>
                           <Spinner animation="border" size="sm" />
-                          Submitting...
+                          {isEditMode ? "Saving..." : "Submitting..."}
                         </>
                       ) : (
-                        <>Submit</>
+                        <>{isEditMode ? "Save Changes" : "Submit"}</>
                       )}
                     </Button>
                   </div>
@@ -1243,6 +1390,8 @@ const OfflineSearch = () => {
                 the supplier-entries panel takes over the working area. */}
             {!mainBasicId && <AdvertisementCarousel />}
           </div>
+          </>
+          )}
         </main>
       </div>
     </div>

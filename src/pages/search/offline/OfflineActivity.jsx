@@ -265,7 +265,7 @@ const OfflineActivity = ({ mainBasicId, invoiceNo, onAdd, editingEntry, onCancel
       }
     } catch (error) {
       console.error("Error saving activity:", error);
-      toast.error("An error occurred while saving");
+      toast.error(error.response?.data?.message || "An error occurred while saving");
     } finally {
       setIsSubmitting(false);
     }

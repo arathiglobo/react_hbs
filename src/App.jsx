@@ -233,6 +233,7 @@ import RateHawkStaticData from "./pages/master/RateHawkStaticData";
 import PackageBookingList from "./pages/list/PackageBookingList";
 import PackageBookingDetailView from "./pages/list/PackageBookingDetailView";
 import OfflineSearch from "./pages/search/offline/OfflineSearch";
+import OfflineBookingEdit from "./pages/search/offline/OfflineBookingEdit";
 import OfflineBookingList from "./pages/list/OfflineBookingList";
 import OfflineBookingDetailView from "./pages/list/OfflineBookingDetailView";
 import SubUser from "./pages/Registration/agent/SubUser";
@@ -720,6 +721,7 @@ export default function App() {
         <Route path="/booking-details/package-booking/:id" element={<PrivateRoute><PackageBookingDetailView /></PrivateRoute>} />
         <Route path="/booking-details/offline-booking-list" element={<PrivateRoute><OfflineBookingList /></PrivateRoute>} />
         <Route path="/booking-details/offline-booking/:id" element={<PrivateRoute><OfflineBookingDetailView /></PrivateRoute>} />
+        <Route path="/booking-details/offline-booking/:id/edit" element={<PrivateRoute><OfflineBookingEdit /></PrivateRoute>} />
         {/* Hotel Approval — admin only */}
         <Route path="/admin/approval/hotels" element={<PrivateRoute><HotelApproval /></PrivateRoute>} />
         <Route path="/admin/approval/hotels/:id" element={<PrivateRoute><HotelApprovalDetail /></PrivateRoute>} />

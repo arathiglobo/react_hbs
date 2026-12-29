@@ -66,6 +66,8 @@ const ENTRY_TYPES = [
   { value: "CANCELLATION_NOT_REFUNDED", label: "Cancelled, not refunded" },
   { value: "CANCELLATION_CHARGE_LOWERED", label: "Cancellation charge lowered" },
   { value: "CANCELLATION_CHARGE_RAISED", label: "Cancellation charge raised" },
+  { value: "BOOKING_PRICE_RAISED", label: "Booking price raised" },
+  { value: "BOOKING_PRICE_LOWERED", label: "Booking price lowered" },
   { value: "RECEIPT_CREDIT", label: "Money paid in" },
   { value: "ADDITIONAL_CREDIT", label: "Credit added" },
   { value: "CREDIT_LIMIT_INCREASE", label: "Limit raised" },

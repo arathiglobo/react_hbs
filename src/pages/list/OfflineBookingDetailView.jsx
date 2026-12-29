@@ -7,6 +7,7 @@
  * Details), Cancellation Policy, Remarks and the action buttons.
  *   - Everything shown:          GET  /api/v1/offline-booking/{id}/details
  *     (fallback for an older backend: GET /api/v1/offline-booking/list/{invoiceNumber}/{id})
+ *   - Edit (until Reconfirm):    /booking-details/offline-booking/{id}/edit
  *   - Confirm (On Request):      POST /api/v1/offline-booking/{id}/confirm
  *   - PDF (voucher/invoice/tax): GET  /api/offline_booking/{id}/pdf?type=...
  *   - Email PDF:                 POST /api/v1/offline-booking/send-pdf-email
@@ -268,6 +269,14 @@ export default function OfflineBookingDetailView() {
     isOnRequest &&
     !!booking?.cancellationDeadline &&
     String(booking.cancellationDeadline).replace(" ", "T").slice(0, 16) <= uaeNowInputValue();
+  // A booking can be changed until it is reconfirmed: while On Request, and by
+  // staff while it is confirmed and waiting for Reconfirm (the agent's credit
+  // follows the new total). The server decides (editBlockedReason).
+  const canEdit =
+    !!booking &&
+    !deadlinePassed &&
+    !booking.editBlockedReason &&
+    (isOnRequest || (booking.awaitingReconfirm === true && isStaffOrAdmin()));
   const canConfirm = isOnRequest && !deadlinePassed && isStaffOrAdmin();
 
   // The hotel page's Confirm / Reconfirm Booking dialog: CONFIRM (On Request)
@@ -1955,6 +1964,21 @@ export default function OfflineBookingDetailView() {
                     </button>
                   )}
 
+                  {/* Edit — items, guest and booking details, until Reconfirm. */}
+                  {canEdit && (
+                    <button
+                      style={BTN_INDIGO}
+                      // replace: the edit screen comes back here, so Back still
+                      // leads to the list and not to this page twice.
+                      onClick={() =>
+                        navigate(`/booking-details/offline-booking/${booking.supplierMainBasicId}/edit`, { replace: true })
+                      }
+                      title="Edit this booking (until it is reconfirmed)"
+                    >
+                      EDIT
+                    </button>
+                  )}
+
                   {/* Cancel — like the hotel page: greyed out from the hotel
                       check-in date on, gone once cancelled. */}
                   {!isCancelled && (
@@ -2205,6 +2229,11 @@ export default function OfflineBookingDetailView() {
                           </div>
                         )}
                       </div>
+                      {!isOnRequest && (
+                        <div className="small" style={{ color: "#842029" }}>
+                          After you reconfirm it, the booking can no longer be edited.
+                        </div>
+                      )}
                       {isOnRequest && (
                         <div className="small">
                           {booking.cancellationDeadline && (

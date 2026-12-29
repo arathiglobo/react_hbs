@@ -281,7 +281,7 @@ const OfflineHotel = ({ mainBasicId, invoiceNo, onAdd, editingEntry, onCancelEdi
       }
     } catch (error) {
       console.error("Error saving hotel:", error);
-      toast.error("An error occurred while saving");
+      toast.error(error.response?.data?.message || "An error occurred while saving");
     } finally {
       setIsSubmitting(false);
     }

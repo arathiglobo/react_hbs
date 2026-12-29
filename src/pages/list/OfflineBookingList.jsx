@@ -29,7 +29,7 @@ import {
   Col,
   Button,
 } from "react-bootstrap";
-import { FaSearch, FaEye, FaInbox, FaArrowLeft, FaUser } from "react-icons/fa";
+import { FaSearch, FaEye, FaEdit, FaInbox, FaArrowLeft, FaUser } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
@@ -685,6 +685,8 @@ const OfflineBookingList = () => {
                               navigate(`/booking-details/offline-booking/${booking.supplierMainBasicId}`, {
                                 state: { booking },
                               });
+                            const openEdit = () =>
+                              navigate(`/booking-details/offline-booking/${booking.supplierMainBasicId}/edit`);
                             return (
                               <tr
                                 key={booking.supplierMainBasicId || booking.id || idx}
@@ -895,6 +897,27 @@ const OfflineBookingList = () => {
                                         }
                                       }}
                                     />
+                                    {/* Edit — until the booking is reconfirmed (the server says). */}
+                                    {booking.editable === true && (
+                                      <FaEdit
+                                        role="button"
+                                        tabIndex={0}
+                                        title="Edit booking"
+                                        style={{
+                                          fontSize: "18px",
+                                          color: "#6366f1",
+                                          cursor: "pointer",
+                                          marginLeft: "10px",
+                                        }}
+                                        onClick={openEdit}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            openEdit();
+                                          }
+                                        }}
+                                      />
+                                    )}
                                   </div>
                                 </td>
                               </tr>
