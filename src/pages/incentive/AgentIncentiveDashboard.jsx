@@ -5,7 +5,7 @@ import Topbar from "../../components/TopBar";
 import RegionalClock from "../../components/RegionalClock";
 import axiosInstance from "../../components/AxiosInstance";
 import AgentSelect from "../../components/AgentSelect";
-import { AGENT_LIST_URL } from "../../utils/agentOptions";
+import { fetchAgentList } from "../../utils/agentList";
 import { toast } from "react-hot-toast";
 
 const SERVICE_LABEL = {
@@ -99,8 +99,7 @@ export default function AgentIncentiveDashboard() {
     if (role !== "admin") return;
     let cancelled = false;
     setAgentsLoading(true);
-    axiosInstance
-      .get(AGENT_LIST_URL)
+    fetchAgentList()
       .then((res) => {
         if (cancelled) return;
         setAgents(Array.isArray(res.data) ? res.data : []);

@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import Select from "react-select";
 import { agentFilterOption, buildAgentOptions } from "../utils/agentOptions";
+import { agentListState } from "../utils/agentListCache";
 
 /**
  * The agent dropdown used across the app: type to search by name, city or
@@ -106,6 +107,15 @@ const formatFormOption = ({ label, location }, { context } = {}) =>
     </>
   );
 
+// An empty dropdown says why: still loading, or the load failed. It used to
+// say "No agents found" in both cases.
+const emptyMessage = (hasAgents) => {
+  const state = hasAgents ? "" : agentListState();
+  if (state === "loading") return "Loading agents...";
+  if (state === "failed") return "Agents could not be loaded. Please refresh the page.";
+  return "No agents found";
+};
+
 export default function AgentSelect({
   agents = [],
   value = "",
@@ -181,7 +191,7 @@ export default function AgentSelect({
       onChange={(opt) => onChange && onChange(opt ? opt.value : "")}
       onFocus={onFocus}
       filterOption={agentFilterOption}
-      noOptionsMessage={() => "No agents found"}
+      noOptionsMessage={() => emptyMessage(options.length > 0)}
       menuPortalTarget={typeof document !== "undefined" ? document.body : undefined}
       menuPosition="fixed"
       {...look}

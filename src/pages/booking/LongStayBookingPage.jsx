@@ -20,6 +20,7 @@ import {
   FaUtensils,
   FaCheckCircle,
 } from "react-icons/fa";
+import { fetchAgentList } from "../../utils/agentList";
 import axiosInstance from "../../components/AxiosInstance";
 import { blockSupplierBooking, isSupplierLogin } from "../../utils/supplierBookingAccess";
 import { createAmendmentLink } from "../../utils/amendmentLink";
@@ -333,8 +334,7 @@ export default function LongStayBookingPage() {
     );
     setRooms(initialRooms);
 
-    if (!isSupplierLogin()) axiosInstance
-      .get("/api/agent?activeOnly=true")
+    if (!isSupplierLogin()) fetchAgentList({ activeOnly: true })
       .then((res) => setAgents(res.data || []))
       .catch(() => {});
   }, [navigate]);

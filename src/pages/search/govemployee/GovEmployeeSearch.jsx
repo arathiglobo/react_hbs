@@ -26,7 +26,7 @@ import { FaSearch, FaStar, FaIdBadge } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import Select from "react-select";
 import AgentSelect from "../../../components/AgentSelect";
-import { ACTIVE_AGENT_LIST_URL } from "../../../utils/agentOptions";
+import { fetchAgentList } from "../../../utils/agentList";
 import Sidebar from "../../../components/Sidebar";
 import TopBar from "../../../components/TopBar";
 import axiosInstance from "../../../components/AxiosInstance";
@@ -606,7 +606,7 @@ export default function GovEmployeeSearch() {
 
     if (!isSupplier) (async () => {
       try {
-        const { data } = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
+        const { data } = await fetchAgentList({ activeOnly: true });
         const list = Array.isArray(data) ? data : data?.content || [];
         setAgents(list);
       } catch (e) {

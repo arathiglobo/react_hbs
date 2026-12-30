@@ -20,7 +20,7 @@ import Sidebar from "../../../components/Sidebar";
 import TopBar from "../../../components/TopBar";
 import axiosInstance from "../../../components/AxiosInstance";
 import AgentSelect from "../../../components/AgentSelect";
-import { ACTIVE_AGENT_LIST_URL } from "../../../utils/agentOptions";
+import { fetchAgentList } from "../../../utils/agentList";
 import FlightLocationSelect from "./FlightLocationSelect";
 import CountrySelect from "./CountrySelect";
 import FlightResults from "./FlightResults";
@@ -98,8 +98,7 @@ const FlightSearch = () => {
   // so the list size is known-safe for react-select rendering.
   useEffect(() => {
     let cancelled = false;
-    axiosInstance
-      .get(ACTIVE_AGENT_LIST_URL)
+    fetchAgentList({ activeOnly: true })
       .then((res) => {
         if (cancelled) return;
         const data = Array.isArray(res.data) ? res.data : [];

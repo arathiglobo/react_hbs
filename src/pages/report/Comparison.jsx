@@ -11,7 +11,8 @@ import autoTable from 'jspdf-autotable';
 import { escapeHtml } from "../../utils/safeHtml";
 import { csvCell } from "../../utils/csvSafe";
 import { compactFilters, emailSentMessage, emailErrorMessage } from "../../utils/reportEmail";
-import { AGENT_LIST_LIMIT, agentLocation, matchesAgentSearch } from "../../utils/agentOptions";
+import { fetchAgentList } from "../../utils/agentList";
+import { agentLocation, matchesAgentSearch } from "../../utils/agentOptions";
 
 
 // Case- and whitespace-insensitive name comparison
@@ -123,7 +124,7 @@ function Comparison() {
   useEffect(()=>{
     const fetchAgents = async ()=>{
       try{
-        const response = await axiosInstance.get("/api/agent", { params: { limit: AGENT_LIST_LIMIT } })
+        const response = await fetchAgentList()
         setAgentsList(response.data || [])
       }catch(error){
         console.error("Error while fetching agents",error)

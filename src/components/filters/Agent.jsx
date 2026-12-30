@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Form } from "react-bootstrap";
-import axiosInstance from "../AxiosInstance";
 import AgentSelect from "../AgentSelect";
-import { AGENT_LIST_URL } from "../../utils/agentOptions";
+import { fetchAgentList } from "../../utils/agentList";
 
 // Agent filter of the report pages. onChange gets the agent id, or "" when
 // the filter is cleared.
@@ -12,8 +11,7 @@ export default function Agent({ value, onChange }) {
 
   useEffect(() => {
     let cancelled = false;
-    axiosInstance
-      .get(AGENT_LIST_URL)
+    fetchAgentList()
       .then((res) => {
         if (!cancelled) setAgents(Array.isArray(res.data) ? res.data : []);
       })

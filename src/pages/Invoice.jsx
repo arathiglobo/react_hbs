@@ -16,7 +16,7 @@ import Topbar from "../components/TopBar";
 import axiosInstance from "../components/AxiosInstance";
 import { toast } from "react-hot-toast";
 import AgentSelect from "../components/AgentSelect";
-import { AGENT_LIST_URL } from "../utils/agentOptions";
+import { fetchAgentList } from "../utils/agentList";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { csvCell } from "../utils/csvSafe";
@@ -150,7 +150,7 @@ export default function Invoice() {
     if (agentsLoading || agents.length > 0) return;
     setAgentsLoading(true);
     try {
-      const response = await axiosInstance.get(AGENT_LIST_URL);
+      const response = await fetchAgentList();
       setAgents(response.data || []);
     } catch (error) {
       console.log("error for agent axios list:", error);

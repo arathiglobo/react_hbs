@@ -16,7 +16,7 @@ import Sidebar from "../../components/Sidebar";
 import Topbar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
 import AgentSelect from "../../components/AgentSelect";
-import { AGENT_LIST_URL } from "../../utils/agentOptions";
+import { fetchAgentList } from "../../utils/agentList";
 import { toast } from "react-hot-toast";
 import Swal from "sweetalert2";
 import {
@@ -246,8 +246,7 @@ export default function AgentLedger() {
   useEffect(() => {
     if (!showAgentPickers) return undefined;
     let cancelled = false;
-    axiosInstance
-      .get(AGENT_LIST_URL)
+    fetchAgentList()
       .then((res) => {
         if (!cancelled) setAgentDetails(Array.isArray(res.data) ? res.data : []);
       })

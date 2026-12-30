@@ -30,7 +30,7 @@ import Sidebar from "../../../components/Sidebar";
 import TopBar from "../../../components/TopBar";
 import Select from "react-select";
 import AgentSelect from "../../../components/AgentSelect";
-import { ACTIVE_AGENT_LIST_URL } from "../../../utils/agentOptions";
+import { fetchAgentList } from "../../../utils/agentList";
 import axiosInstance from "../../../components/AxiosInstance";
 import { logAgentSearch } from "../../../utils/agentSearchLog";
 import { apiIdOfResult } from "../../../utils/hotelSearchResults";
@@ -447,7 +447,7 @@ export default function SeniorCitizenSearch() {
     countryList();
     if (!isSupplier) (async () => {
       try {
-        const { data } = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
+        const { data } = await fetchAgentList({ activeOnly: true });
         setAgents(Array.isArray(data) ? data : data?.content || []);
       } catch {
         setAgents([]);

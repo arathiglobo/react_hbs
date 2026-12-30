@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Select from "react-select";
 import axiosInstance from "../../../components/AxiosInstance";
 import AgentSelect from "../../../components/AgentSelect";
-import { ACTIVE_AGENT_LIST_URL } from "../../../utils/agentOptions";
+import { fetchAgentList } from "../../../utils/agentList";
 import { logAgentSearch } from "../../../utils/agentSearchLog";
 import { toast } from "react-hot-toast";
 import Sidebar from "../../../components/Sidebar";
@@ -238,7 +238,7 @@ export const SchefferDriverSearch = () => {
 
   const loadAgents = async () => {
     try {
-      const res = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
+      const res = await fetchAgentList({ activeOnly: true });
       setAgents(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error("Failed to load agents:", err);

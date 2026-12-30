@@ -7,6 +7,7 @@ import {
 } from "./SessionExpired";
 import { getAuthToken, setAuthToken, TAB_SESSION_HEADER, getTabSessionId } from "../utils/authSession";
 import { CLIENT_LOCATION_HEADER, getClientLocationHeader } from "../utils/geoLocation";
+import { clearAgentListCacheAfter } from "../utils/agentListCache";
 import { AUTHENTICATOR_REQUIRED_EVENT, isAuthenticatorSetupError } from "../utils/twoFactorAccess";
 
 const axiosInstance = axios.create({
@@ -67,7 +68,11 @@ axiosInstance.interceptors.request.use(
 );
 
 axiosInstance.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // An agent was added or changed: the agent dropdowns load the list again.
+    clearAgentListCacheAfter(response.config);
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
 

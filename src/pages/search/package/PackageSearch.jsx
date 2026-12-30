@@ -19,7 +19,7 @@ import { logAgentSearch } from "../../../utils/agentSearchLog";
 import AgentBalanceDisplay from "../../../components/AgentBalanceDisplay";
 import AgentCreditBalance from "../../../components/AgentCreditBalance";
 import AgentSelect from "../../../components/AgentSelect";
-import { ACTIVE_AGENT_LIST_URL } from "../../../utils/agentOptions";
+import { fetchAgentList } from "../../../utils/agentList";
 import { isSupplierLogin } from "../../../utils/supplierBookingAccess";
 // Same OK / Cancel calendar+time picker used on Occupancy & Minimum Length's
 // Validity From / Validity To fields — reused here so Arrival / Departure on
@@ -478,7 +478,7 @@ const PackageSearch = () => {
   // ─────────────────────────────────────────────
   const fetchAgents = async () => {
     try {
-      const response = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
+      const response = await fetchAgentList({ activeOnly: true });
       setAgents(Array.isArray(response.data) ? response.data : []);
     } catch (error) {
       console.error("Error fetching agents:", error);

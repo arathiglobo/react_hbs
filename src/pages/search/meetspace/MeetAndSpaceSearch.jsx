@@ -35,7 +35,7 @@ import {
 } from "react-icons/fa";
 import Select from "react-select";
 import AgentSelect from "../../../components/AgentSelect";
-import { ACTIVE_AGENT_LIST_URL } from "../../../utils/agentOptions";
+import { fetchAgentList } from "../../../utils/agentList";
 import axiosInstance from "../../../components/AxiosInstance";
 import { logAgentSearch } from "../../../utils/agentSearchLog";
 import Sidebar from "../../../components/Sidebar";
@@ -207,8 +207,7 @@ export default function MeetAndSpaceSearch() {
 
   // ── load agent + nationality + popular-destinations lists once ──────
   useEffect(() => {
-    if (!isSupplier) axiosInstance
-      .get(ACTIVE_AGENT_LIST_URL)
+    if (!isSupplier) fetchAgentList({ activeOnly: true })
       .then((res) => setAgents(Array.isArray(res.data) ? res.data : []))
       .catch(() => setAgents([]));
 

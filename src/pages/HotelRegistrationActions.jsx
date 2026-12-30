@@ -53,7 +53,7 @@ import {
 } from "react-icons/fa";
 import axiosInstance from "../components/AxiosInstance";
 import AgentSelect from "../components/AgentSelect";
-import { AGENT_LIST_URL } from "../utils/agentOptions";
+import { fetchAgentList } from "../utils/agentList";
 import { toast } from "react-hot-toast";
 import Sidebar from "../components/Sidebar";
 import Topbar from "../components/TopBar";
@@ -413,7 +413,7 @@ const HotelRegistrationActions = () => {
         setNationalityList(nationalityOptions);
 
         // Load agents
-        const agentResponse = await axiosInstance.get(AGENT_LIST_URL);
+        const agentResponse = await fetchAgentList();
         setAgents(agentResponse.data || []);
 
         // Load states

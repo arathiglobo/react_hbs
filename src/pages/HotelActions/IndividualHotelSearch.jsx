@@ -17,7 +17,7 @@ import TopBar from "../../components/TopBar";
 import Select from "react-select";
 import axiosInstance from "../../components/AxiosInstance";
 import AgentSelect from "../../components/AgentSelect";
-import { ACTIVE_AGENT_LIST_URL } from "../../utils/agentOptions";
+import { fetchAgentList } from "../../utils/agentList";
 import {
   FaLightbulb,
   FaSearch,
@@ -349,7 +349,7 @@ export default function IndividualHotelSearch() {
 
   const agentList = async () => {
     try {
-      const response = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
+      const response = await fetchAgentList({ activeOnly: true });
       setAgents(response.data);
     } catch (error) {
       console.log("error for agent axios list:", error);

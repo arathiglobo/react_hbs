@@ -187,12 +187,10 @@ function HotelDataFixes({ onChanged }) {
     }
   };
 
-  const applyLists = async () => {
-    const total = lists.reduce((sum, s) => sum + s.hotelsToAdd, 0);
-    const longest = Math.max(...lists.map((s) => s.longestListAfter));
+  const applyLists = async (row) => {
     const confirm = await Swal.fire({
-      title: `Add ${fmtNumber(total)} hotels to the stored lists?`,
-      html: `<div class="small text-start">New searches will ask the supplier about these hotels. The longest list will hold ${fmtNumber(longest)} hotels, and a long list means more supplier calls per search. Nothing is removed from any list.</div>`,
+      title: `Add ${fmtNumber(row.hotelsToAdd)} hotels to the stored ${supplierLabel(row.supplier)} lists?`,
+      html: `<div class="small text-start">New searches will ask the supplier about these hotels. The longest list will hold ${fmtNumber(row.longestListAfter)} hotels, and a long list means more supplier calls per search. Nothing is removed from any list.</div>`,
       icon: "warning",
       showCancelButton: true,
       confirmButtonText: "Yes, add them",
@@ -200,7 +198,7 @@ function HotelDataFixes({ onChanged }) {
     if (!confirm.isConfirmed) return;
     setBusy("lists");
     try {
-      const expected = Object.fromEntries(lists.map((s) => [s.supplier, s.hotelsToAdd]));
+      const expected = { [row.supplier]: row.hotelsToAdd };
       const res = await axiosInstance.post(`${BASE}/list-refresh`, { expected }, { timeout: APPLY_MS });
       toast.success(res.data.map((r) => `${supplierLabel(r.supplier)}: ${fmtNumber(r.hotelsAdded)} added`).join(", "));
       setLists(null);
@@ -261,17 +259,12 @@ function HotelDataFixes({ onChanged }) {
       <div className="p-3 border-bottom">
         <div className="fw-semibold">Refresh stored hotel lists</div>
         <p className="small text-muted mb-2">
-          X3 searches only from a list stored when the city was mapped, so hotels it added later are never asked about. This adds them, and
-          IWTX lists likewise. Nothing is changed until you apply.
+          X3 and GRN search only from a list stored when the city was mapped, so hotels added later are never asked about. This adds them,
+          and IWTX lists likewise. Each supplier has its own Apply button, and nothing is changed until you press it.
         </p>
         <Button size="sm" variant="outline-primary" className="me-2" disabled={!!busy} onClick={previewLists}>
           Preview
         </Button>
-        {lists && lists.some((s) => s.hotelsToAdd > 0) && (
-          <Button size="sm" variant="success" disabled={!!busy} onClick={applyLists}>
-            Apply
-          </Button>
-        )}
         {lists && (
           <Table responsive size="sm" className="mt-2 mb-0 small">
             <thead>
@@ -283,6 +276,7 @@ function HotelDataFixes({ onChanged }) {
                 <th className="text-end">Cities left out, unclear</th>
                 <th className="text-end">Longest list after</th>
                 <th>Most added</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -308,6 +302,19 @@ function HotelDataFixes({ onChanged }) {
                       .slice(0, 3)
                       .map((r) => `${r.cityName || `#${r.cityId}`} +${fmtNumber(r.toAdd)}`)
                       .join(", ") || "—"}
+                  </td>
+                  <td className="text-end">
+                    {s.hotelsToAdd > 0 && (
+                      <Button
+                        size="sm"
+                        variant="success"
+                        disabled={!!busy}
+                        onClick={() => applyLists(s)}
+                        aria-label={`Apply ${supplierLabel(s.supplier)}`}
+                      >
+                        Apply
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}

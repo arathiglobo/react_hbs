@@ -3,10 +3,8 @@
 // components/AgentSelect.jsx and by the few pages with their own control.
 
 // GET /api/agent returns only the first 100 agents unless a limit is sent.
+// Pages load their agents with fetchAgentList (utils/agentList.js).
 export const AGENT_LIST_LIMIT = 10000;
-export const AGENT_LIST_URL = `/api/agent?limit=${AGENT_LIST_LIMIT}`;
-// New-booking pickers: agents set to Inactive are left out.
-export const ACTIVE_AGENT_LIST_URL = `/api/agent?activeOnly=true&limit=${AGENT_LIST_LIMIT}`;
 
 // Any stored value (number, null, ...) as trimmed text, so one odd row can
 // never break a dropdown.

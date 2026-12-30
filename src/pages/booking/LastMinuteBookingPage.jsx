@@ -13,7 +13,7 @@ import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import Select from "react-select";
 import AgentSelect from "../../components/AgentSelect";
-import { ACTIVE_AGENT_LIST_URL } from "../../utils/agentOptions";
+import { fetchAgentList } from "../../utils/agentList";
 import axiosInstance from "../../components/AxiosInstance";
 import { logAgentSearch } from "../../utils/agentSearchLog";
 import AgentBalanceDisplay from "../../components/AgentBalanceDisplay";
@@ -448,7 +448,7 @@ export default function LastMinuteBookingPage() {
 
   const loadAgents = async () => {
     try {
-      const res = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
+      const res = await fetchAgentList({ activeOnly: true });
       setAgents(res.data || []);
     } catch {
       setAgents([]);

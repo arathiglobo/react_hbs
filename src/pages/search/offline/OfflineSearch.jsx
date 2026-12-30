@@ -5,11 +5,8 @@ import Select from "react-select";
 import axiosInstance from "../../../components/AxiosInstance";
 import AgentBalanceDisplay from "../../../components/AgentBalanceDisplay";
 import { formatAgentOption } from "../../../components/AgentSelect";
-import {
-  ACTIVE_AGENT_LIST_URL,
-  agentFilterOption,
-  buildAgentOptions,
-} from "../../../utils/agentOptions";
+import { fetchAgentList } from "../../../utils/agentList";
+import { agentFilterOption, buildAgentOptions } from "../../../utils/agentOptions";
 import { blockSupplierBooking, isSupplierLogin } from "../../../utils/supplierBookingAccess";
 import Sidebar from "../../../components/Sidebar";
 import TopBar from "../../../components/TopBar";
@@ -302,6 +299,7 @@ const OfflineSearch = ({ editBookingId = null }) => {
   const [employees, setEmployees] = useState([]);
   const [currencies, setCurrencies] = useState([]);
   const [isLoadingAgents, setIsLoadingAgents] = useState(false);
+  const [agentsFailed, setAgentsFailed] = useState(false);
   const [isLoadingEmployees, setIsLoadingEmployees] = useState(false);
   const [isLoadingCurrencies, setIsLoadingCurrencies] = useState(false);
   // "Booking Done On Behalf Of Agent Staff" (optional), as on the hotel
@@ -373,8 +371,9 @@ const OfflineSearch = ({ editBookingId = null }) => {
   // ─────────────────────────────────────────────
   const fetchAgents = async () => {
     setIsLoadingAgents(true);
+    setAgentsFailed(false);
     try {
-      const response = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
+      const response = await fetchAgentList({ activeOnly: true });
       // `value` stays the id as the server sends it: it is compared with the
       // saved booking's agent id and posted as it is.
       setAgents(
@@ -382,6 +381,7 @@ const OfflineSearch = ({ editBookingId = null }) => {
       );
     } catch (error) {
       console.error("Error fetching agents:", error);
+      setAgentsFailed(true);
       toast.error("Failed to load agents");
     } finally {
       setIsLoadingAgents(false);
@@ -950,8 +950,17 @@ const OfflineSearch = ({ editBookingId = null }) => {
                           onChange={(opt) => handleSelectChange("agentId", opt)}
                           filterOption={agentFilterOption}
                           formatOptionLabel={formatAgentOption}
-                          noOptionsMessage={() => "No agents found"}
+                          noOptionsMessage={() =>
+                            agentsFailed
+                              ? "Agents could not be loaded. Close and reopen this list to try again."
+                              : "No agents found"
+                          }
+                          loadingMessage={() => "Loading agents..."}
                           isLoading={isLoadingAgents}
+                          onMenuOpen={() => {
+                            // A failed load used to leave the list empty until a page refresh.
+                            if (agentsFailed) fetchAgents();
+                          }}
                           placeholder="Select Agent..."
                           isSearchable
                           isClearable

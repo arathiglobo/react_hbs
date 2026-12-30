@@ -13,7 +13,7 @@ import { FaSearch, FaStar } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import Select from "react-select";
 import AgentSelect from "../../../components/AgentSelect";
-import { ACTIVE_AGENT_LIST_URL } from "../../../utils/agentOptions";
+import { fetchAgentList } from "../../../utils/agentList";
 import Sidebar from "../../../components/Sidebar";
 import TopBar from "../../../components/TopBar";
 import axiosInstance from "../../../components/AxiosInstance";
@@ -682,7 +682,7 @@ export default function DayStaySearch() {
 
   const loadAgents = async () => {
     try {
-      const res = await axiosInstance.get(ACTIVE_AGENT_LIST_URL);
+      const res = await fetchAgentList({ activeOnly: true });
       setAgents(res.data || []);
     } catch {
       setAgents([]);

@@ -29,7 +29,7 @@ import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
 import AgentSelect from "../../components/AgentSelect";
-import { ACTIVE_AGENT_LIST_URL } from "../../utils/agentOptions";
+import { fetchAgentList } from "../../utils/agentList";
 import { isSupplierLogin, SUPPLIER_CART_ID } from "../../utils/supplierBookingAccess";
 
 /**
@@ -104,8 +104,7 @@ const MakePkgV3Form = () => {
     sessionStorage.setItem("makePkgFlow", V3_FLOW);
 
     // Load agents
-    if (!isSupplier) axiosInstance
-      .get(ACTIVE_AGENT_LIST_URL)
+    if (!isSupplier) fetchAgentList({ activeOnly: true })
       .then((r) => setAgentList(Array.isArray(r.data) ? r.data : []))
       .catch(() => setAgentList([]));
 
