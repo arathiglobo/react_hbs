@@ -40,6 +40,7 @@ import axiosInstance from "../../components/AxiosInstance";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import { getCurrentActiveRole, getUserRole } from "../../utils/authSession";
+import { isAgentLogin } from "../../utils/supplierDisplay";
 import { uaeNowInputValue, formatUaeDateTime } from "../../utils/dateUtils";
 import useOperatorLocation from "../../hooks/useOperatorLocation";
 
@@ -630,35 +631,34 @@ export default function OfflineBookingDetailView() {
   */
 
   // ── Values laid out like the hotel booking details page ──────────────
-  // Status as the hotel booking details page shows it: every step the
-  // booking has been through, joined with "/".
-  //   • submitted, waiting for staff          → "On Request"
-  //   • confirmed before the deadline         → "On Request/Confirmed"
-  //   • cancelled while On Request (button or
-  //     the deadline job)                     → "On Request/Cancelled"
-  //   • cancelled after being confirmed       → "On Request/Confirmed/Cancelled"
+  // Status — the Status row and the room / service titles, worded as on the
+  // hotel booking: the current status, and for a cancelled booking the status
+  // it held just before, then "/Cancelled":
+  //   "On Request" · "Confirmed" · "ReConfirmed"
+  //   "On Request/Cancelled" · "Confirmed/Cancelled" · "ReConfirmed/Cancelled"
+  // A booking cancelled before cancellations were recorded reads just
+  // "Cancelled". A past booking keeps the status it ended on. The Booking
+  // History lists every step.
   // Every booking submitted under the On Request rule has a cancellation
-  // deadline. One submitted before the rule has none and reads "Confirmed",
-  // or "Confirmed/Cancelled" once cancelled with the Cancel button; one
-  // cancelled before cancellations were recorded reads just "Cancelled" —
-  // the hotel page's fallbacks. Like the hotel page there is no separate
-  // "Completed" step: a past booking keeps the status it ended on.
+  // deadline; one from before the rule has none and was confirmed at once.
   const wentOnRequest = !!booking?.cancellationDeadline;
   const wasConfirmed = !!booking?.confirmedAt;
+  const statusBeforeCancel = booking?.reconfirmedAt
+    ? "ReConfirmed"
+    : wentOnRequest
+    ? wasConfirmed
+      ? "Confirmed"
+      : "On Request"
+    : booking?.cancelledAt
+    ? "Confirmed"
+    : "";
   const displayStatus = isCancelled
-    ? wentOnRequest
-      ? wasConfirmed
-        ? `On Request/Confirmed${booking?.reconfirmedAt ? "/ReConfirmed" : ""}/Cancelled`
-        : "On Request/Cancelled"
-      : booking?.cancelledAt
-      ? "Confirmed/Cancelled"
-      : "Cancelled"
+    ? [statusBeforeCancel, "Cancelled"].filter(Boolean).join("/")
     : isOnRequest
     ? "On Request"
-    : wentOnRequest
-    ? `On Request/Confirmed${booking?.reconfirmedAt ? "/ReConfirmed" : ""}`
+    : booking?.reconfirmedAt
+    ? "ReConfirmed"
     : "Confirmed";
-  // (Cancelled after a reconfirm reads ".../ReConfirmed/Cancelled" — set above.)
 
   // ── Reconfirm step (as on the hotel booking) ──
   // A booking confirmed from 2026-11-27 on is reconfirmed by staff before its
@@ -1071,6 +1071,16 @@ export default function OfflineBookingDetailView() {
   })();
 
   const currencyCode = booking?.currency || "AED";
+  // Supplier, payable and markup rows: admin / super admin, as on the hotel page.
+  // A single-role login may have no active role stored; its own role counts then.
+  const canSeePrices = String(getCurrentActiveRole() || getUserRole() || "")
+    .split(",")
+    .some((r) => ["ADMIN", "SUPER_ADMIN"].includes(r.trim().toUpperCase()));
+  // Agents see neither the supplier nor the cost price of a service (the
+  // server leaves both out for them too).
+  const hideCost = isAgentLogin();
+  const priceBreakdown = booking?.priceBreakdown || null;
+  const priceSuppliers = Array.isArray(priceBreakdown?.suppliers) ? priceBreakdown.suppliers : [];
   const adultsCount = booking?.adults ?? booking?.adult ?? 0;
   const childrenCount = booking?.children ?? booking?.child ?? 0;
   const detailOf = (item, label) =>
@@ -1413,10 +1423,64 @@ export default function OfflineBookingDetailView() {
                           label="Agent"
                           value={booking.agentName || booking.agentFullName || "Direct Client"}
                         />
-                        <InfoRow label="Booked By Employee" value={booking.bookingDoneBy} />
-                        {/* Picked in the Offline page's "Booking Done On Behalf
-                            Of Agent Staff" dropdown; "-" when none was picked. */}
-                        <InfoRow label="Booked On Behalf Of Agent Staff" value={booking.agentStaffName} />
+                        {/* Supplier Name / Payable to Supplier / Invoice Amount /
+                            Markup Adjusted — the hotel page's rows, for admin
+                            and super admin only (the server also leaves the
+                            figures out for agent and supplier logins):
+                              payable = cost price × quantity × nights;
+                              invoice = what the agent is charged (receivable);
+                              markup  = the "Additional Markup (%)" of the lines,
+                                or the real % when a selling price was typed over.
+                            Several suppliers: each one's own payable is listed
+                            under the total. */}
+                        {canSeePrices && priceBreakdown && (
+                          <>
+                            <InfoRow
+                              label="Supplier Name"
+                              value={priceSuppliers.map((s) => s.name).join(", ") || "-"}
+                            />
+                            <InfoRow
+                              label="Payable to Supplier"
+                              value={
+                                priceBreakdown.payable == null && priceSuppliers.length < 2 ? (
+                                  "Cost price not recorded"
+                                ) : (
+                                  <span>
+                                    {priceBreakdown.payable == null
+                                      ? "Cost price not recorded for every item"
+                                      : `${currencyCode} ${money(priceBreakdown.payable)}`}
+                                    {priceSuppliers.length > 1 &&
+                                      priceSuppliers.map((s) => (
+                                        <div key={s.name} style={SMALL_NOTE}>
+                                          {s.name}:{" "}
+                                          {s.payable == null ? "not recorded" : `${currencyCode} ${money(s.payable)}`}
+                                        </div>
+                                      ))}
+                                  </span>
+                                )
+                              }
+                            />
+                            <InfoRow
+                              label="Invoice Amount"
+                              value={`${currencyCode} ${money(priceBreakdown.receivable)}${
+                                isCancelled ? " (before cancellation)" : ""
+                              }`}
+                            />
+                            <InfoRow
+                              label="Markup Adjusted"
+                              value={priceBreakdown.markupPercent == null ? "-" : `${priceBreakdown.markupPercent}%`}
+                            />
+                          </>
+                        )}
+                        {/* The Offline page's "Booking Done By" and "Contact
+                            Person" (the agent's staff) dropdowns, under the same
+                            names; each row only when one was picked. */}
+                        {String(booking.bookingDoneBy || "").trim() && (
+                          <InfoRow label="Booking Done By" value={booking.bookingDoneBy} />
+                        )}
+                        {String(booking.agentStaffName || "").trim() && (
+                          <InfoRow label="Contact Person" value={booking.agentStaffName} />
+                        )}
                         <InfoRow label="Booked By (Login)" value={booking.bookedBy || booking.bookerName} />
                         <InfoRow label="Agent Reference" value={booking.refNo} />
                         <InfoRow label="Confirmation No." value={booking.confirmationNo} />
@@ -1745,9 +1809,9 @@ export default function OfflineBookingDetailView() {
                             <Table bordered size="sm" style={{ fontSize: "0.82rem", marginBottom: "6px" }}>
                               <thead style={{ backgroundColor: "#f8f8f8" }}>
                                 <tr>
-                                  <th>Supplier</th>
+                                  {!hideCost && <th>Supplier</th>}
                                   <th>Qty</th>
-                                  <th>Unit Price</th>
+                                  {!hideCost && <th>Unit Price</th>}
                                   <th>Selling Price</th>
                                   <th>Sub Total</th>
                                   <th>Currency</th>
@@ -1755,9 +1819,9 @@ export default function OfflineBookingDetailView() {
                               </thead>
                               <tbody>
                                 <tr>
-                                  <td>{item.supplierName || "-"}</td>
+                                  {!hideCost && <td>{item.supplierName || "-"}</td>}
                                   <td>{item.quantity ?? "-"}</td>
-                                  <td>{money(item.unitPrice)}</td>
+                                  {!hideCost && <td>{money(item.unitPrice)}</td>}
                                   <td>{money(item.sellingPrice)}</td>
                                   <td style={{ color: "#dc2626", fontWeight: 700 }}>{money(item.subTotal)}</td>
                                   <td>{item.currency || currencyCode}</td>

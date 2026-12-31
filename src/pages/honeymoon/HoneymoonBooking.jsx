@@ -252,6 +252,9 @@ const HoneymoonBooking = () => {
     { title: "Cancellation Policy", items: splitPolicyText(pkg.cancellationPolicy) },
     { title: "Date Change Policy", items: splitPolicyText(pkg.dateChangePolicy) },
     { title: "Terms & Conditions", items: splitPolicyText(pkg.termsAndConditions) },
+    ...(pkg.packageInformation
+      ? [{ title: "Information on Package", items: splitPolicyText(pkg.packageInformation) }]
+      : []),
   ];
 
   const acceptedPolicySnapshot = honeymoonPolicies.map((section) => ({

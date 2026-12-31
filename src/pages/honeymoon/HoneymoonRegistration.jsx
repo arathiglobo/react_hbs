@@ -30,6 +30,7 @@ import Swal from "sweetalert2";
 import Sidebar from "../../components/Sidebar";
 import TopBar from "../../components/TopBar";
 import axiosInstance from "../../components/AxiosInstance";
+import { canSeeSupplierNames } from "../booking/packagebooking/supplierHotels";
 
 const CATEGORIES = ["Luxury", "Romantic", "Cultural", "Adventure", "Budget", "Standard"];
 const THEMES = ["Beach", "Mountain", "Backwaters", "Heritage", "Wildlife", "Beach + Culture"];
@@ -151,6 +152,8 @@ const initialState = {
   // "Half Board"]). The legacy single-select fields above are kept so
   // older view-pages that read mealPlanLabel keep rendering something.
   mealPlans: [],
+  packageInformation: "",
+  supplierAccountId: 0,
   status: "Active",
 };
 
@@ -178,6 +181,44 @@ const HoneymoonRegistration = () => {
   // with a non-zero rate appear at booking time.
   // Stored shape: [{ key, label, price }]. price stays 0 here.
   const [addOns, setAddOns] = useState([{ key: slugifyAddOn(""), label: "", price: 0 }]);
+
+  // A Supplier login on a package an admin registered for it: only the
+  // itinerary, inclusions, exclusions, terms and package information can be
+  // changed (backend: PackageSupplierAccess). Never true for other logins.
+  const [detailsOnly, setDetailsOnly] = useState(false);
+
+  // Supplier logins an admin can choose on the package (admin logins only; the
+  // backend ignores the field from anyone else).
+  const canChooseSupplier = canSeeSupplierNames();
+  const [supplierAccounts, setSupplierAccounts] = useState([]);
+  useEffect(() => {
+    if (!canChooseSupplier) return;
+    axiosInstance
+      .get("/api/partner-accounts?type=SUPPLIER")
+      .then((res) => setSupplierAccounts(Array.isArray(res.data) ? res.data : []))
+      .catch((error) => {
+        console.error("Error loading suppliers:", error);
+        toast.error("Failed to load the supplier list");
+      });
+  }, [canChooseSupplier]);
+
+  // Active suppliers, plus the one already saved on the package.
+  const supplierAccountOptions = supplierAccounts
+    .filter(
+      (a) =>
+        a.status === "ACTIVE" ||
+        String(a.id) === String(formData.supplierAccountId)
+    )
+    .map((a) => ({
+      value: a.id,
+      label:
+        a.companyName +
+        (a.status !== "ACTIVE" ? " (inactive)" : "") +
+        ((a.approvedFeatureCodes || []).includes("nb_honeymoon")
+          ? ""
+          : " (Honeymoon Package feature not approved)"),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -335,8 +376,11 @@ const HoneymoonRegistration = () => {
             : (typeof d.mealPlan === "string" && d.mealPlan
                 ? d.mealPlan.split(",").map((s) => s.trim()).filter(Boolean)
                 : []),
+          packageInformation: d.packageInformation || "",
+          supplierAccountId: d.supplierAccountId || 0,
           status: d.status || "Active",
         }));
+        setDetailsOnly(d.supplierAccess === "DETAILS");
         setExistingImages(d.images || []);
         setDays(
           (d.itinerary || []).length
@@ -518,6 +562,8 @@ const HoneymoonRegistration = () => {
   };
 
   const validate = () => {
+    // Basic Details are hidden and not saved for a details-only supplier.
+    if (detailsOnly) return true;
     const err = {};
     if (!formData.packageName.trim()) err.packageName = "Package name is required";
     if (!formData.arriveCountry) err.arriveCountry = "Arrive Country is required";
@@ -581,6 +627,10 @@ const HoneymoonRegistration = () => {
         cancellationPolicy: serialiseList(cancellationPolicies),
         dateChangePolicy: serialiseList(dateChangePolicies),
         termsAndConditions: serialiseList(termsAndConditions),
+        packageInformation: formData.packageInformation || "",
+        ...(canChooseSupplier
+          ? { supplierAccountId: formData.supplierAccountId || 0 }
+          : {}),
         // Per-package add-on service NAMES (free-form). Rates aren't set
         // here — they're entered on the Package Rates page and the
         // Booking screen only surfaces add-ons whose rate ends up
@@ -630,7 +680,7 @@ const HoneymoonRegistration = () => {
         saveRes?.data?.honeymoonPackageId ||
         saveRes?.data?.data?.id ||
         null;
-      if (savedId) {
+      if (savedId && !detailsOnly) {
         try {
           localStorage.setItem(
             addonsStorageKey(savedId),
@@ -681,7 +731,11 @@ const HoneymoonRegistration = () => {
               <div>
                 <h2 className="text-primary mb-1">
                   <FaSuitcaseRolling className="me-2" />
-                  {isEdit ? "Edit Honeymoon Package" : "Register Honeymoon Package"}
+                  {detailsOnly
+                    ? `Edit Package Details - ${formData.packageName}`
+                    : isEdit
+                    ? "Edit Honeymoon Package"
+                    : "Register Honeymoon Package"}
                 </h2>
                 <p className="text-muted mb-0">
                   Curate a romantic getaway with itinerary, rates and policies.
@@ -698,6 +752,7 @@ const HoneymoonRegistration = () => {
 
             <Form onSubmit={handleSubmit} noValidate>
               {/* Basic Details */}
+              {!detailsOnly && (
               <Card className="mb-3 shadow-sm">
                 <Card.Header className="bg-white fw-semibold">Basic Details</Card.Header>
                 <Card.Body>
@@ -967,11 +1022,39 @@ const HoneymoonRegistration = () => {
                         placeholder="• Sunset cruise • Private dinner • Couples spa"
                       />
                     </Col>
+                    {canChooseSupplier && (
+                      <Col md={12}>
+                        <Form.Label>Supplier</Form.Label>
+                        <Select
+                          options={supplierAccountOptions}
+                          value={
+                            supplierAccountOptions.find(
+                              (o) =>
+                                String(o.value) ===
+                                String(formData.supplierAccountId)
+                            ) || null
+                          }
+                          onChange={(opt) =>
+                            setField("supplierAccountId", opt?.value || 0)
+                          }
+                          isClearable
+                          placeholder="No supplier"
+                          styles={rsStyles(false)}
+                        />
+                        <small className="text-muted">
+                          This supplier can edit the itinerary, inclusions,
+                          exclusions, terms &amp; conditions and package
+                          information in its own login.
+                        </small>
+                      </Col>
+                    )}
                   </Row>
                 </Card.Body>
               </Card>
+              )}
 
               {/* Images */}
+              {!detailsOnly && (
               <Card className="mb-3 shadow-sm">
                 <Card.Header className="bg-white fw-semibold">
                   <FaImages className="me-2 text-info" /> Package Images {!isEdit && "*"}
@@ -1021,6 +1104,7 @@ const HoneymoonRegistration = () => {
                   )}
                 </Card.Body>
               </Card>
+              )}
 
               {/* Itinerary */}
               <Card className="mb-3 shadow-sm">
@@ -1153,6 +1237,7 @@ const HoneymoonRegistration = () => {
                   Dinner", "Sunset Cruise"). Rates are set later on the
                   Package Rates page, and the Booking screen only shows
                   add-ons that ended up with a non-zero rate. */}
+              {!detailsOnly && (
               <Card className="shadow-sm mb-3">
                 <Card.Header className="bg-white fw-semibold d-flex align-items-center justify-content-between">
                   <span>Add-on Services</span>
@@ -1212,6 +1297,7 @@ const HoneymoonRegistration = () => {
                   ))}
                 </Card.Body>
               </Card>
+              )}
 
               {/* Inclusions / Exclusions */}
               <Row className="g-3">
@@ -1239,11 +1325,13 @@ const HoneymoonRegistration = () => {
                 </Col>
               </Row>
 
-              {/* Policies */}
+              {/* Policies. Cancellation and date change stay with the login that
+                  registered the package, so a details-only supplier reads them. */}
               <Row className="g-3 mt-0">
                 <Col md={6}>
                   <RepeatableList
                     title="Cancellation Policy"
+                    disabled={detailsOnly}
                     items={cancellationPolicies}
                     onAdd={() => addRow(setCancellationPolicies)}
                     onRemove={(i) => removeRow(setCancellationPolicies, i)}
@@ -1255,6 +1343,7 @@ const HoneymoonRegistration = () => {
                 <Col md={6}>
                   <RepeatableList
                     title="Date Change Policy"
+                    disabled={detailsOnly}
                     items={dateChangePolicies}
                     onAdd={() => addRow(setDateChangePolicies)}
                     onRemove={(i) => removeRow(setDateChangePolicies, i)}
@@ -1273,6 +1362,23 @@ const HoneymoonRegistration = () => {
                     asTextarea
                     placeholder="e.g. Valid passport required (min 6 months validity)"
                   />
+                </Col>
+                <Col md={12}>
+                  <Card className="shadow-sm">
+                    <Card.Header className="bg-white fw-semibold">
+                      Information on Package
+                    </Card.Header>
+                    <Card.Body>
+                      <Form.Control
+                        as="textarea"
+                        rows={5}
+                        name="packageInformation"
+                        value={formData.packageInformation}
+                        onChange={handleChange}
+                        placeholder="Remarks and other information about this package"
+                      />
+                    </Card.Body>
+                  </Card>
                 </Col>
               </Row>
 
@@ -1308,6 +1414,7 @@ const RepeatableList = ({
   onChange,
   placeholder,
   asTextarea,
+  disabled = false,
 }) => (
   <Card className="shadow-sm h-100">
     <Card.Header className="bg-white d-flex justify-content-between align-items-center fw-semibold">
@@ -1315,7 +1422,7 @@ const RepeatableList = ({
         {icon}
         {title}
       </span>
-      <Button size="sm" variant="success" onClick={onAdd}>
+      <Button size="sm" variant="success" onClick={onAdd} disabled={disabled}>
         <FaPlus className="me-1" /> Add
       </Button>
     </Card.Header>
@@ -1326,12 +1433,14 @@ const RepeatableList = ({
             <Form.Control
               as="textarea"
               rows={2}
+              disabled={disabled}
               value={value}
               onChange={(e) => onChange(i, e.target.value)}
               placeholder={placeholder}
             />
           ) : (
             <Form.Control
+              disabled={disabled}
               value={value}
               onChange={(e) => onChange(i, e.target.value)}
               placeholder={placeholder}
@@ -1339,7 +1448,7 @@ const RepeatableList = ({
           )}
           <Button
             variant="outline-danger"
-            disabled={items.length === 1}
+            disabled={disabled || items.length === 1}
             onClick={() => onRemove(i)}
           >
             <FaTrash />

@@ -337,6 +337,15 @@ const HoneymoonViewPage = () => {
                         </Card>
                       </Col>
                     )}
+
+                    {pkg.packageInformation && (
+                      <Col md={12}>
+                        <Card className="border">
+                          <Card.Header className="bg-light fw-semibold">Information on Package</Card.Header>
+                          <Card.Body style={{ whiteSpace: "pre-wrap" }}>{pkg.packageInformation}</Card.Body>
+                        </Card>
+                      </Col>
+                    )}
                   </Row>
                 </Tab>
               </Tabs>

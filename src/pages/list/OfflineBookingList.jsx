@@ -9,10 +9,10 @@
  *
  * Filters mirror Hotel Booking List:
  *   - "Booking Type" card with 7 options (All / Upcoming / Completed /
- *     Cancelled / On Request / Reconfirmed / Invoiced). The first four map
- *     to the backend `status` query param; the remaining three are applied
- *     client-side on top of the same fetch — they light up automatically
- *     once the backend starts emitting the corresponding fields.
+ *     Cancelled / On Request / Reconfirmed / Invoiced). All but Invoiced
+ *     map to the backend `status` query param; Invoiced is applied
+ *     client-side on top of the same fetch and stays empty until the backend
+ *     sends an invoiced field.
  *   - Time Period (Month + Year) card → backend `month` / `year`.
  *   - Search (left, 300px) — passed to the backend as `search`.
  */
@@ -96,35 +96,40 @@ const fmtDeadline = (value) => {
 // (no cancellation deadline) never used it.
 const offlinePaymentMode = (b) => (b?.cancellationDeadline ? "Credit Limit Payment" : "-");
 
-// Payment Status — the hotel list's labels, from what the agent's credit
-// paid: On Request → Payment Pending (debited when confirmed); confirmed and
-// debited → Paid; cancelled → Paid when the debit was kept (after the
-// deadline), Refunded when it went back (before the deadline), Un-Paid when
-// it was never debited. A confirmed booking from before the rule took no
-// credit and shows "-".
+// Payment Status — the hotel list's rule (getPaymentStatusLabel in
+// HotelBookingList.jsx), from the booking's status alone:
+//   On Request / Confirmed      → Payment Pending
+//   ReConfirmed                 → Paid
+//   Cancelled after ReConfirmed → Paid, any other cancelled → Un-Paid
+// The agent's credit is really debited at Confirm and may be refunded on a
+// cancel; the details page's Agent Credit row shows that.
 const offlinePaymentStatus = (b, statusKey) => {
-  const debited = Number(b?.agentCreditDebited) > 0;
-  const refunded = Number(b?.agentCreditRefunded) > 0;
-  if (statusKey === "ON_REQUEST") return "Payment Pending";
-  if (statusKey === "CANCELLED") {
-    if (!debited) return "Un-Paid";
-    return refunded ? "Refunded" : "Paid";
+  switch (statusKey) {
+    case "ON_REQUEST":
+    case "CONFIRMED":
+    case "COMPLETED": // a past Confirmed booking (a reconfirmed one is RECONFIRMED)
+      return "Payment Pending";
+    case "RECONFIRMED":
+      return "Paid";
+    case "CANCELLED":
+      return b?.reconfirmedAt ? "Paid" : "Un-Paid";
+    default:
+      return "-";
   }
-  return debited ? "Paid" : "-";
 };
 
 const PAYMENT_STATUS_COLOR = {
   Paid: "#06a301",
   "Un-Paid": "#dc3545",
   "Payment Pending": "#e67e22",
-  Refunded: "#6c757d",
 };
 
 // Status column — the same words and look as the hotel Booking List's status
 // column (HotelBookingList.jsx): plain coloured text, no pill.
-//   On Request → orange · Confirmed → green · Cancelled → red · other → grey
-// A past booking still reads "Confirmed", as on the hotel list (the Completed
-// filter is where past bookings are picked out).
+//   On Request → orange · Confirmed / ReConfirmed → green · Cancelled → red ·
+//   other → grey
+// A past booking keeps reading "Confirmed" / "ReConfirmed", as on the hotel
+// list (the Completed filter is where past bookings are picked out).
 const STATUS_TEXT_STYLE = {
   padding: "0.32rem 0.6rem",
   fontSize: "0.82rem",
@@ -162,6 +167,9 @@ const StatusText = ({ statusKey, raw }) => {
   if (statusKey === "CONFIRMED" || statusKey === "COMPLETED") {
     return <span style={{ ...STATUS_TEXT_STYLE, color: "#06a301" }}>Confirmed</span>;
   }
+  if (statusKey === "RECONFIRMED") {
+    return <span style={{ ...STATUS_TEXT_STYLE, color: "#06a301" }}>ReConfirmed</span>;
+  }
   // Cancelled and anything else: the hotel list's smaller per-part colouring.
   const label = statusKey === "CANCELLED" ? "Cancelled" : raw || "-";
   return (
@@ -185,11 +193,13 @@ const normStatus = (v) =>
   String(v ?? "").replace(/[\s_-]+/g, "").toLowerCase();
 
 // Derive the status key for the Status column. The list API sends `bookingStatus`
-// (Confirmed / Completed / Cancelled — the same rule as the All Bookings
-// list); the check-out fallback only covers an older backend.
+// (On Request / Confirmed / ReConfirmed / Completed / Cancelled). Once the stay
+// is over it sends Completed, so `reconfirmedAt` tells that the booking was
+// reconfirmed. The check-out fallback only covers an older backend.
 const deriveStatusKey = (b) => {
   const raw = normStatus(b?.bookingStatus || b?.status);
   if (raw === "cancelled" || b?.cancelStatus === true) return "CANCELLED";
+  if (raw === "reconfirmed" || (raw === "completed" && b?.reconfirmedAt)) return "RECONFIRMED";
   if (raw === "confirmed") return "CONFIRMED";
   if (raw === "completed") return "COMPLETED";
   if (b?.statusCode === "ON_REQUEST" || raw === "onrequest") return "ON_REQUEST";
@@ -288,13 +298,14 @@ const OfflineBookingList = () => {
 
     try {
       setLoading(true);
-      // Statuses the backend filters (and pages) itself; the remaining two
-      // are filtered client-side from a status-less response.
+      // Statuses the backend filters (and pages) itself; "invoiced" is
+      // filtered client-side from a status-less response.
       const serverStatuses = {
         upcoming: "UPCOMING",
         completed: "COMPLETED",
         cancelled: "CANCELLED",
         onrequest: "ON_REQUEST",
+        reconfirmed: "RECONFIRMED",
       };
       const params = {
         page: page - 1,
@@ -348,16 +359,17 @@ const OfflineBookingList = () => {
     fetchBookings();
   }, [fetchBookings]);
 
-  // Client-side narrowing for the three filter values the backend doesn't
-  // yet understand. Returns the server list unchanged for "all" and for
-  // the three statuses the backend already handled.
+  // Client-side narrowing for "invoiced", the one filter value the backend
+  // doesn't understand yet. The server list is returned unchanged for "all"
+  // and for the statuses the backend already filtered.
   const visibleBookings = useMemo(() => {
     if (
       bookingType === "all" ||
       bookingType === "upcoming" ||
       bookingType === "completed" ||
       bookingType === "cancelled" ||
-      bookingType === "onrequest"
+      bookingType === "onrequest" ||
+      bookingType === "reconfirmed"
     ) {
       return bookings;
     }
@@ -366,13 +378,6 @@ const OfflineBookingList = () => {
         normStatus(b?.bookingStatus) === "cancelled" ||
         b?.cancelStatus === true;
       if (isCancelled) return false;
-      if (bookingType === "onrequest") {
-        const s = normStatus(b?.bookingStatus || b?.confirmationStatus);
-        return s === "pending" || s === "onrequest";
-      }
-      if (bookingType === "reconfirmed") {
-        return normStatus(b?.confirmationStatus) === "reconfirmed";
-      }
       if (bookingType === "invoiced") {
         return (
           normStatus(b?.invoiceStatus) === "invoiced" ||

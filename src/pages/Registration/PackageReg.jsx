@@ -243,11 +243,51 @@ const PackageReg = () => {
     packageInformation: "",
     supplierHotelsEnabled: false,
     supplierHotelProviders: [],
+    // The Supplier login that may edit this package's details. 0 = none.
+    supplierAccountId: 0,
   });
   // Only admin logins see this option or post its fields, so an edit by anyone
   // else leaves the package's existing setting alone (the backend keeps it when
   // the field is absent).
   const canManageSupplierHotels = canSeeSupplierNames();
+
+  // Supplier logins an admin can choose on the package (admin logins only; the
+  // backend ignores the field from anyone else).
+  const canChooseSupplier = canSeeSupplierNames();
+  const [supplierAccounts, setSupplierAccounts] = useState([]);
+
+  const loadSupplierAccounts = async () => {
+    try {
+      const res = await axiosInstance.get("/api/partner-accounts?type=SUPPLIER");
+      setSupplierAccounts(Array.isArray(res.data) ? res.data : []);
+    } catch (error) {
+      console.error("Error loading suppliers:", error);
+      toast.error("Failed to load the supplier list");
+      setSupplierAccounts([]);
+    }
+  };
+
+  // Active suppliers, plus the one already saved on the package. A supplier
+  // without the Package feature cannot open this page, so its name says so.
+  const supplierAccountOptions = [
+    { id: 0, name: "No supplier" },
+    ...supplierAccounts
+      .filter(
+        (a) =>
+          a.status === "ACTIVE" ||
+          String(a.id) === String(formData.supplierAccountId)
+      )
+      .map((a) => ({
+        id: a.id,
+        name:
+          a.companyName +
+          (a.status !== "ACTIVE" ? " (inactive)" : "") +
+          ((a.approvedFeatureCodes || []).includes("nb_package")
+            ? ""
+            : " (Package feature not approved)"),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  ];
 
   // Additional state for itinerary and others
   const [packageItinearyDTOList, setPackageItinearyDTOList] = useState([
@@ -281,6 +321,10 @@ const PackageReg = () => {
   const [allDestinations, setAllDestinations] = useState([]);
   const [isLoadingDestinations, setIsLoadingDestinations] = useState(false);
   const [isViewMode, setIsViewMode] = useState(false);
+  // A Supplier login on a package that was registered for it: only the
+  // itinerary, inclusions, exclusions, terms and package information can be
+  // changed (backend: PackageSupplierAccess). Never true for other logins.
+  const detailsOnly = !isViewMode && editing?.supplierAccess === "DETAILS";
   const [termsAndConditions, setTermsAndConditions] = useState([]);
   const [isLoadingTerms, setIsLoadingTerms] = useState(false);
   const [packageCategories, setPackageCategories] = useState([]);
@@ -366,7 +410,10 @@ const PackageReg = () => {
   // basic → itinerary → inclusions → exclusions → policyDetails →
   // packageInformation. Confirm button only shows on the final tab
   // (packageInformation).
-  const TAB_ORDER = ["basic", "itinerary", "inclusions", "exclusions", "policyDetails", "packageInformation"];
+  const TAB_ORDER = [
+    ...(detailsOnly ? [] : ["basic"]),
+    "itinerary", "inclusions", "exclusions", "policyDetails", "packageInformation",
+  ];
   const [activeTab, setActiveTab] = useState("basic");
 
   // Free-text custom entries per bucket. The master-picked entries live
@@ -466,20 +513,23 @@ const PackageReg = () => {
     // Basic field validations. Currency + Package Basic Rate were removed
     // from the modal per client request — they are no longer required
     // fields, so nothing validates against them here.
-    if (!data.packageName?.trim())
-      errors.packageName = "Package Name is required";
-    if (!data.packageCode?.trim())
-      errors.packageCode = "Package Code is required";
-    if (!data.packageType?.trim())
-      errors.packageType = "Package Type is required";
-    if (!data.packageCategory?.length)
-      errors.packageCategory = "Package Category is required";
-    if (!data.countryId || (typeof data.countryId === 'string' && !data.countryId.trim()))
-      errors.countryId = "Country is required";
-    if (!data.placeId || (typeof data.placeId === 'string' && !data.placeId.trim()))
-      errors.placeId = "Place is required";
-    if (!data.noOfNights?.trim())
-      errors.noOfNights = "No of nights is required";
+    // Basic Details is not shown (or saved) in a details-only edit.
+    if (!detailsOnly) {
+      if (!data.packageName?.trim())
+        errors.packageName = "Package Name is required";
+      if (!data.packageCode?.trim())
+        errors.packageCode = "Package Code is required";
+      if (!data.packageType?.trim())
+        errors.packageType = "Package Type is required";
+      if (!data.packageCategory?.length)
+        errors.packageCategory = "Package Category is required";
+      if (!data.countryId || (typeof data.countryId === 'string' && !data.countryId.trim()))
+        errors.countryId = "Country is required";
+      if (!data.placeId || (typeof data.placeId === 'string' && !data.placeId.trim()))
+        errors.placeId = "Place is required";
+      if (!data.noOfNights?.trim())
+        errors.noOfNights = "No of nights is required";
+    }
 
     // Itinerary validation - at least one day must have data
     const hasItineraryData = packageItinearyDTOList.some(
@@ -506,7 +556,8 @@ const PackageReg = () => {
       customExclusions.some((c) => !c.isDeleted && c.customText?.trim()) ||
       customTerms.some((c) => !c.isDeleted && c.customText?.trim());
     const hasMandatoryStandards = (mandatoryStandards || []).length > 0;
-    if (!hasMasterOthers && !hasCustomOthers && !hasMandatoryStandards) {
+    const hasDraft = [inclusionDraft, exclusionDraft, termsDraft].some((d) => d.trim());
+    if (!hasDraft && !hasMasterOthers && !hasCustomOthers && !hasMandatoryStandards) {
       errors.others =
         "Please select or enter at least one item in Inclusion, Exclusion, or Terms & Conditions";
     }
@@ -539,6 +590,7 @@ const PackageReg = () => {
       packageInformation: "",
       supplierHotelsEnabled: false,
       supplierHotelProviders: [],
+      supplierAccountId: 0,
     });
     setPackageItinearyDTOList([
       {
@@ -661,6 +713,7 @@ const PackageReg = () => {
   );
 
   useEffect(() => {
+    if (canChooseSupplier) loadSupplierAccounts();
     fetchPackageList();
     fetchCountries("", 250);
     loadCurrencies();
@@ -720,6 +773,10 @@ const PackageReg = () => {
       }
     }
 
+    if (canChooseSupplier) {
+      formDataPayload.append("supplierAccountId", formData.supplierAccountId || 0);
+    }
+
     formData.packageCategory.forEach((category, index) => {
       formDataPayload.append(`packageCategory[${index}]`, String(category));
     });
@@ -776,9 +833,15 @@ const PackageReg = () => {
         othersIdx += 1;
       });
     };
-    appendCustom(customInclusions);
-    appendCustom(customExclusions);
-    appendCustom(customTerms);
+    // Text typed in the "Add" box but not added with its button is saved too,
+    // instead of being lost without a message.
+    const withDraft = (list, draft, descriptionType) => [
+      ...list,
+      { customText: draft, descriptionType, isDeleted: false },
+    ];
+    appendCustom(withDraft(customInclusions, inclusionDraft, 1));
+    appendCustom(withDraft(customExclusions, exclusionDraft, 2));
+    appendCustom(withDraft(customTerms, termsDraft, 3));
 
     packageValidityDTOList.forEach((validity, index) => {
       if (!validity.validityFrom && !validity.validityTo) return;
@@ -1159,6 +1222,11 @@ const PackageReg = () => {
     }
   };
 
+  // supplierAccess is only sent to Supplier logins: FULL on the packages they
+  // registered themselves. Every other login keeps all the row's actions.
+  const ownsPackage = (item) =>
+    !item.supplierAccess || item.supplierAccess === "FULL";
+
   // Handle status toggle
   const handleStatusToggle = (pkg) => {
     setSelectedPackage(pkg);
@@ -1266,6 +1334,7 @@ const PackageReg = () => {
         packageInformation: data.packageInformation || "",
         supplierHotelsEnabled: Number(data.supplierHotelsEnabled) === 1,
         supplierHotelProviders: parseSupplierProviders(data.supplierHotelProviders),
+        supplierAccountId: data.supplierAccountId || 0,
       });
 
       // Preload admin-defined "Standard Package Details" for the
@@ -1382,7 +1451,9 @@ const PackageReg = () => {
       setInclusionDraft("");
       setExclusionDraft("");
       setTermsDraft("");
-      setActiveTab("basic");
+      setActiveTab(
+        !viewMode && data.supplierAccess === "DETAILS" ? "itinerary" : "basic"
+      );
 
       setValidationErrors({});
       setShowModal(true);
@@ -1452,8 +1523,13 @@ const PackageReg = () => {
       formDataPayload.append("packageCode", `${item.packageCode}_COPY`);
       formDataPayload.append("noOfNights", item.noOfNights || "1");
       formDataPayload.append("overview", item.overview || "");
-      formDataPayload.append("packageBasicRate", item.packageBasicRate || "");
-      formDataPayload.append("currencyId", item.currencyId || "");
+      formDataPayload.append("packageInformation", item.packageInformation || "");
+      if (item.packageBasicRate) {
+        formDataPayload.append("packageBasicRate", item.packageBasicRate);
+      }
+      if (item.currencyId) {
+        formDataPayload.append("currencyId", item.currencyId);
+      }
       formDataPayload.append(
         "arriveCountry",
         item.arriveCountry || item.countryId || ""
@@ -1493,6 +1569,10 @@ const PackageReg = () => {
         );
       }
 
+      if (canChooseSupplier && item.supplierAccountId) {
+        formDataPayload.append("supplierAccountId", item.supplierAccountId);
+      }
+
       // Package categories as array with proper indexing
       if (item.packageCategory && Array.isArray(item.packageCategory)) {
         item.packageCategory.forEach((category, index) => {
@@ -1514,10 +1594,12 @@ const PackageReg = () => {
             `packageItinearyDTOList[${index}].heading`,
             itinerary.heading || ""
           );
-          formDataPayload.append(
-            `packageItinearyDTOList[${index}].placeId`,
-            itinerary.placeId || ""
-          );
+          if (itinerary.placeId) {
+            formDataPayload.append(
+              `packageItinearyDTOList[${index}].placeId`,
+              itinerary.placeId
+            );
+          }
           formDataPayload.append(
             `packageItinearyDTOList[${index}].dayActivities`,
             itinerary.dayActivities || ""
@@ -1532,10 +1614,25 @@ const PackageReg = () => {
         Array.isArray(item.packageOthersDTOList)
       ) {
         item.packageOthersDTOList.forEach((other, index) => {
-          formDataPayload.append(
-            `packageOthersDTOList[${index}].otherId`,
-            other.otherId
-          );
+          // Rows picked from the master list carry otherId; typed rows carry
+          // their own text and no otherId.
+          if (other.otherId) {
+            formDataPayload.append(
+              `packageOthersDTOList[${index}].otherId`,
+              other.otherId
+            );
+          } else {
+            formDataPayload.append(
+              `packageOthersDTOList[${index}].customText`,
+              other.customText || ""
+            );
+          }
+          if (other.descriptionType != null) {
+            formDataPayload.append(
+              `packageOthersDTOList[${index}].descriptionType`,
+              other.descriptionType
+            );
+          }
           formDataPayload.append(
             `packageOthersDTOList[${index}].type`,
             other.type || ""
@@ -1548,6 +1645,34 @@ const PackageReg = () => {
           );
         });
       }
+
+      // Validity and cancellation fees
+      (item.packageValidityDTOList || []).forEach((validity, index) => {
+        formDataPayload.append(
+          `packageValidityDTOList[${index}].validityFrom`,
+          validity.validityFrom || ""
+        );
+        formDataPayload.append(
+          `packageValidityDTOList[${index}].validityTo`,
+          validity.validityTo || ""
+        );
+      });
+      (item.packageCancellationPolicyDTOList || []).forEach((cp, index) => {
+        formDataPayload.append(
+          `packageCancellationPolicyDTOList[${index}].cancellationFee`,
+          cp.cancellationFee ?? ""
+        );
+        formDataPayload.append(
+          `packageCancellationPolicyDTOList[${index}].cancellationFeeType`,
+          cp.cancellationFeeType || "PERCENT"
+        );
+        if (cp.noOfNights != null) {
+          formDataPayload.append(
+            `packageCancellationPolicyDTOList[${index}].noOfNights`,
+            cp.noOfNights
+          );
+        }
+      });
 
       // No package image for copy - user needs to select new image
 
@@ -1924,6 +2049,9 @@ const PackageReg = () => {
     );
   };
 
+  // Validity and cancellation fees stay with the login that registered the package.
+  const policyLocked = isViewMode || detailsOnly;
+
   // Wizard navigation — Next/Previous move through TAB_ORDER; Confirm
   // (Create / Update) is only enabled on the final tab. Also validates
   // Basic Details before allowing Next off the first tab, so users can't
@@ -2109,9 +2237,15 @@ const PackageReg = () => {
                               ? "bg-success"
                               : "bg-danger"
                             }`}
-                          style={{ cursor: "pointer" }}
-                          onClick={() => handleStatusToggle(item)}
-                          title={`Click to ${item.liveStatus === true ? "deactivate" : "activate"} package`}
+                          style={{ cursor: ownsPackage(item) ? "pointer" : "default" }}
+                          onClick={
+                            ownsPackage(item) ? () => handleStatusToggle(item) : undefined
+                          }
+                          title={
+                            ownsPackage(item)
+                              ? `Click to ${item.liveStatus === true ? "deactivate" : "activate"} package`
+                              : undefined
+                          }
                         >
                           {item.liveStatus === true ? "Active" : "InActive"}
                         </span>
@@ -2134,15 +2268,17 @@ const PackageReg = () => {
                           >
                             <FaEye />
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="outline-primary"
-                            className="edit p-1 lh-1"
-                            onClick={() => fetchAndShowDetail(item, false)}
-                            title="Edit"
-                          >
-                            <FaEdit />
-                          </Button>
+                          {item.supplierAccess !== "NONE" && (
+                            <Button
+                              size="sm"
+                              variant="outline-primary"
+                              className="edit p-1 lh-1"
+                              onClick={() => fetchAndShowDetail(item, false)}
+                              title="Edit"
+                            >
+                              <FaEdit />
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="outline-warning"
@@ -2161,15 +2297,17 @@ const PackageReg = () => {
                           >
                             <FaDollarSign />
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="outline-danger"
-                            className="delete p-1 lh-1"
-                            onClick={() => handleDelete(item)}
-                            title="Delete"
-                          >
-                            <FaTrash />
-                          </Button>
+                          {ownsPackage(item) && (
+                            <Button
+                              size="sm"
+                              variant="outline-danger"
+                              className="delete p-1 lh-1"
+                              onClick={() => handleDelete(item)}
+                              title="Delete"
+                            >
+                              <FaTrash />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -2243,9 +2381,11 @@ const PackageReg = () => {
               <Modal.Title>
                 {isViewMode
                   ? "View Package Details"
-                  : editing
-                    ? "Edit Package"
-                    : "Create Package"}
+                  : detailsOnly
+                    ? `Edit Package Details - ${editing.packageName || ""}`
+                    : editing
+                      ? "Edit Package"
+                      : "Create Package"}
               </Modal.Title>
             </Modal.Header>
             <Modal.Body>
@@ -2302,6 +2442,7 @@ const PackageReg = () => {
               >
                 <Tab
                   eventKey="basic"
+                  tabClassName={detailsOnly ? "d-none" : undefined}
                   title={
                     <span>
                       Basic Details
@@ -2612,6 +2753,29 @@ const PackageReg = () => {
                             </div>
                           )}
                         </Form.Group>
+                        {canChooseSupplier && (
+                          <Form.Group className="mb-3">
+                            <Form.Label>Supplier</Form.Label>
+                            <SearchableSelect
+                              name="supplierAccountId"
+                              value={formData.supplierAccountId}
+                              onChange={(e) =>
+                                setFormData((prev) => ({
+                                  ...prev,
+                                  supplierAccountId: e.target.value,
+                                }))
+                              }
+                              placeholder="Search and select supplier"
+                              options={supplierAccountOptions}
+                              disabled={isViewMode}
+                            />
+                            <small className="text-muted">
+                              This supplier can edit the itinerary, inclusions,
+                              exclusions, terms &amp; conditions and package
+                              information in its own login.
+                            </small>
+                          </Form.Group>
+                        )}
                         {/* "Allow supplier hotels" was removed from this form:
                             supplier hotels are no longer set per package. A
                             package that already has it keeps its saved value
@@ -3193,7 +3357,7 @@ const PackageReg = () => {
                             </Form.Label>
                             <DateTimeApplyPicker
                               value={normalisePolicyDateTime(v.validityFrom)}
-                              disabled={isViewMode}
+                              disabled={policyLocked}
                               onApply={(val) => {
                                 updateValidity(index, "validityFrom", val);
                                 // Clear Validity To if it is now on/before the new From
@@ -3210,7 +3374,7 @@ const PackageReg = () => {
                             </Form.Label>
                             <DateTimeApplyPicker
                               value={normalisePolicyDateTime(v.validityTo)}
-                              disabled={isViewMode}
+                              disabled={policyLocked}
                               minDate={
                                 v.validityFrom
                                   ? parseLocalDateTime(normalisePolicyDateTime(v.validityFrom))
@@ -3226,7 +3390,7 @@ const PackageReg = () => {
                                 size="sm"
                                 className="rounded-circle"
                                 onClick={() => removeValidity(index)}
-                                disabled={isViewMode}
+                                disabled={policyLocked}
                               >
                                 <FaTrash />
                               </Button>
@@ -3234,7 +3398,7 @@ const PackageReg = () => {
                           </Col>
                         </Row>
                       ))}
-                      {!isViewMode && (
+                      {!policyLocked && (
                         <Button
                           size="sm"
                           variant="outline-primary"
@@ -3270,7 +3434,7 @@ const PackageReg = () => {
                                 onChange={(e) =>
                                   updateCancellation(index, "cancellationFee", e.target.value)
                                 }
-                                disabled={isViewMode}
+                                disabled={policyLocked}
                               />
                               <Form.Select
                                 style={{ width: "90px" }}
@@ -3278,7 +3442,7 @@ const PackageReg = () => {
                                 onChange={(e) =>
                                   updateCancellation(index, "cancellationFeeType", e.target.value)
                                 }
-                                disabled={isViewMode}
+                                disabled={policyLocked}
                               >
                                 <option value="PERCENT">%</option>
                                 <option value="AMOUNT">Amt</option>
@@ -3297,12 +3461,12 @@ const PackageReg = () => {
                                 onChange={(e) =>
                                   updateCancellation(index, "noOfNights", e.target.value)
                                 }
-                                disabled={isViewMode}
+                                disabled={policyLocked}
                               />
                               <span className="text-muted small">
                                 days prior to arrival
                               </span>
-                              {!isViewMode && (
+                              {!policyLocked && (
                                 <Button
                                   size="sm"
                                   variant="outline-primary"
@@ -3312,7 +3476,7 @@ const PackageReg = () => {
                                   <FaPlus />
                                 </Button>
                               )}
-                              {!isViewMode && packageCancellationPolicyDTOList.length > 1 && (
+                              {!policyLocked && packageCancellationPolicyDTOList.length > 1 && (
                                 <Button
                                   size="sm"
                                   variant="outline-danger"

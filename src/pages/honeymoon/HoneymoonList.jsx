@@ -268,6 +268,9 @@ const HoneymoonList = () => {
                               <small className="text-muted"> / pax</small>
                             </h6> */}
                             <div className="mt-auto d-flex gap-2 flex-wrap">
+                              {/* A package an admin registered for this supplier:
+                                  its rates and deletion stay with the admin. */}
+                              {p.supplierAccess !== "DETAILS" && (
                               <Button
                                 variant="outline-success"
                                 size="sm"
@@ -279,6 +282,7 @@ const HoneymoonList = () => {
                               >
                                 <FaPlus className="me-1" /> Add Rates
                               </Button>
+                              )}
                               <Button
                                 variant="outline-primary"
                                 size="sm"
@@ -301,6 +305,7 @@ const HoneymoonList = () => {
                               >
                                 <FaEdit className="me-1" /> Edit
                               </Button>
+                              {p.supplierAccess !== "DETAILS" && (
                               <Button
                                 variant="outline-danger"
                                 size="sm"
@@ -312,6 +317,7 @@ const HoneymoonList = () => {
                               >
                                 <FaTrash className="me-1" /> Delete
                               </Button>
+                              )}
                             </div>
                           </Card.Body>
                         </Card>

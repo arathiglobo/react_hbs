@@ -397,7 +397,12 @@ const OfflineSearch = ({ editBookingId = null }) => {
       const response = await axiosInstance.get("/api/employee?page=0&limit=1000");
       const options = (response.data || []).map((emp) => ({
         value: emp.employeeId,
-        label: emp.firstName,
+        // First and last name, as the Booking Details page shows it.
+        label:
+          [emp.firstName, emp.lastName]
+            .map((n) => String(n ?? "").trim())
+            .filter(Boolean)
+            .join(" ") || `Employee #${emp.employeeId}`,
       }));
       setEmployees(options);
     } catch (error) {
