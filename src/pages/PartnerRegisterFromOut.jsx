@@ -71,6 +71,8 @@ const PartnerRegisterFromOut = ({ partnerType = "SUPPLIER" }) => {
     password: "",
     confirmPassword: "",
   });
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [selectedFeatures, setSelectedFeatures] = useState(() => new Set());
 
   const [features, setFeatures] = useState([]);
@@ -710,17 +712,29 @@ const PartnerRegisterFromOut = ({ partnerType = "SUPPLIER" }) => {
                             <Form.Label className="form-label">
                               Password <span className="required">*</span>
                             </Form.Label>
-                            <Form.Control
-                              type="password"
-                              name="password"
-                              value={formData.password}
-                              onChange={handleChange}
-                              placeholder="Choose a password"
-                              className={`form-input ${errors.password ? "is-invalid" : ""}`}
-                              autoComplete="new-password"
-                            />
+                            <div className="position-relative">
+                              <Form.Control
+                                type={showPassword ? "text" : "password"}
+                                name="password"
+                                value={formData.password}
+                                onChange={handleChange}
+                                placeholder="Choose a password"
+                                className={`form-input has-eye ${errors.password ? "is-invalid" : ""}`}
+                                autoComplete="new-password"
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-link position-absolute top-50 end-0 translate-middle-y"
+                                style={{ border: "none", background: "none", color: "#6c757d", padding: "0 14px", zIndex: 10 }}
+                                onClick={() => setShowPassword((s) => !s)}
+                                title={showPassword ? "Hide password" : "Show password"}
+                                aria-label={showPassword ? "Hide password" : "Show password"}
+                              >
+                                <i className={showPassword ? "fas fa-eye-slash" : "fas fa-eye"}></i>
+                              </button>
+                            </div>
                             {errors.password && (
-                              <Form.Control.Feedback type="invalid">{errors.password}</Form.Control.Feedback>
+                              <Form.Control.Feedback type="invalid" className="d-block">{errors.password}</Form.Control.Feedback>
                             )}
                           </Form.Group>
                         </Col>
@@ -730,17 +744,29 @@ const PartnerRegisterFromOut = ({ partnerType = "SUPPLIER" }) => {
                             <Form.Label className="form-label">
                               Confirm Password <span className="required">*</span>
                             </Form.Label>
-                            <Form.Control
-                              type="password"
-                              name="confirmPassword"
-                              value={formData.confirmPassword}
-                              onChange={handleChange}
-                              placeholder="Repeat your password"
-                              className={`form-input ${errors.confirmPassword ? "is-invalid" : ""}`}
-                              autoComplete="new-password"
-                            />
+                            <div className="position-relative">
+                              <Form.Control
+                                type={showConfirmPassword ? "text" : "password"}
+                                name="confirmPassword"
+                                value={formData.confirmPassword}
+                                onChange={handleChange}
+                                placeholder="Repeat your password"
+                                className={`form-input has-eye ${errors.confirmPassword ? "is-invalid" : ""}`}
+                                autoComplete="new-password"
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-link position-absolute top-50 end-0 translate-middle-y"
+                                style={{ border: "none", background: "none", color: "#6c757d", padding: "0 14px", zIndex: 10 }}
+                                onClick={() => setShowConfirmPassword((s) => !s)}
+                                title={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                                aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                              >
+                                <i className={showConfirmPassword ? "fas fa-eye-slash" : "fas fa-eye"}></i>
+                              </button>
+                            </div>
                             {errors.confirmPassword && (
-                              <Form.Control.Feedback type="invalid">{errors.confirmPassword}</Form.Control.Feedback>
+                              <Form.Control.Feedback type="invalid" className="d-block">{errors.confirmPassword}</Form.Control.Feedback>
                             )}
                           </Form.Group>
                         </Col>

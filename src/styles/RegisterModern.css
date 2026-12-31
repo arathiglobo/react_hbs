@@ -150,6 +150,10 @@
 .register-page .form-control.is-invalid,
 .register-page .form-select.is-invalid { border-color: #F75E00 !important; }
 .register-page .invalid-feedback { color: #D65100 !important; }
+/* Password boxes with a show/hide eye: keep the text clear of the button. */
+.register-page .form-control.has-eye { padding-right: 2.9rem !important; background-image: none !important; }
+/* Edge adds its own eye; hide it so only ours shows. */
+.register-page .form-control.has-eye::-ms-reveal { display: none; }
 
 /* ── Buttons (Next / Back / Submit) ── */
 .register-page .btn { border-radius: 11px !important; font-weight: 600 !important; letter-spacing: -.004em !important; }
