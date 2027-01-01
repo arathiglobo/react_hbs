@@ -416,6 +416,20 @@ const PackageReg = () => {
   ];
   const [activeTab, setActiveTab] = useState("basic");
 
+  // Master Terms & Conditions rows, all marked not attached. The checklist
+  // that let users untick them is hidden, so attaching them put lines on the
+  // package that nobody could see or remove in the form. Still sent, as
+  // deleted, so saving an older package clears the ones it already has. The
+  // backend re-adds the mandatory ones for the package's country.
+  const detachedMasterRows = (terms) =>
+    terms.map((term) => ({
+      otherId: term.termsAndConditionsId,
+      type: term.description,
+      descriptionType: term.descriptionType,
+      termsCode: term.termsCode,
+      isDeleted: true,
+    }));
+
   // Free-text custom entries per bucket. The master-picked entries live
   // in packageOthersDTOList (unchanged). These three arrays collect the
   // user-typed rows they add alongside the master checklist. Each item
@@ -543,21 +557,19 @@ const PackageReg = () => {
         "Please enter at least one itinerary day with heading, place, or activities";
     }
 
-    // Others validation — a package must have at least one non-deleted
-    // entry across the three buckets (master OR custom). The user's
-    // typed-in inclusions/exclusions/terms count. Admin-defined
+    // Others validation — a package must have at least one entry across
+    // the three buckets. The user's typed-in inclusions/exclusions/terms count. Admin-defined
     // "Standard Package Details" (mandatory master terms) for the
     // selected country also count — they are auto-attached by the
     // backend and cover the "at least one item" requirement even if the
     // supplier doesn't add anything of their own.
-    const hasMasterOthers = packageOthersDTOList.some((other) => !other.isDeleted);
     const hasCustomOthers =
       customInclusions.some((c) => !c.isDeleted && c.customText?.trim()) ||
       customExclusions.some((c) => !c.isDeleted && c.customText?.trim()) ||
       customTerms.some((c) => !c.isDeleted && c.customText?.trim());
     const hasMandatoryStandards = (mandatoryStandards || []).length > 0;
     const hasDraft = [inclusionDraft, exclusionDraft, termsDraft].some((d) => d.trim());
-    if (!hasDraft && !hasMasterOthers && !hasCustomOthers && !hasMandatoryStandards) {
+    if (!hasDraft && !hasCustomOthers && !hasMandatoryStandards) {
       errors.others =
         "Please select or enter at least one item in Inclusion, Exclusion, or Terms & Conditions";
     }
@@ -609,17 +621,7 @@ const PackageReg = () => {
       { cancellationFee: "", cancellationFeeType: "PERCENT", noOfNights: "" },
     ]);
 
-    // Reset packageOthersDTOList to all items selected (not deleted)
-    if (termsAndConditions.length > 0) {
-      const resetOthersList = termsAndConditions.map((term) => ({
-        otherId: term.termsAndConditionsId,
-        type: term.description,
-        descriptionType: term.descriptionType,
-        termsCode: term.termsCode,
-        isDeleted: false,
-      }));
-      setPackageOthersDTOList(resetOthersList);
-    }
+    setPackageOthersDTOList(detachedMasterRows(termsAndConditions));
     setCountries([]); // Clear previous country options
     setSelectedCountryOption(null); // Reset selection
     fetchCountries(""); // Load initial countries
@@ -1134,15 +1136,7 @@ const PackageReg = () => {
       const termsData = Array.isArray(response.data) ? response.data : [];
       setTermsAndConditions(termsData);
 
-      // Initialize packageOthersDTOList with the fetched data
-      const initialOthersList = termsData.map((term, index) => ({
-        otherId: term.termsAndConditionsId,
-        type: term.description,
-        descriptionType: term.descriptionType,
-        termsCode: term.termsCode,
-        isDeleted: false,
-      }));
-      setPackageOthersDTOList(initialOthersList);
+      setPackageOthersDTOList(detachedMasterRows(termsData));
     } catch (error) {
       console.log("axios call error for terms and conditions : ", error);
       setTermsAndConditions([]);
@@ -1409,28 +1403,12 @@ const PackageReg = () => {
         ]);
       }
 
-      // Load others data — master picks come as rows with `otherId`
-      // matching a master row; custom rows come as `otherId == null` with
-      // `customText` + `descriptionType`. Split them into the master
-      // checklist and the three custom buckets.
+      // Load others data — only the custom rows (`otherId == null` with
+      // `customText` + `descriptionType`) go into the three buckets. Rows
+      // from the master list are dropped when the package is saved.
+      setPackageOthersDTOList(detachedMasterRows(termsAndConditions));
       if (data.packageOthersDTOList && Array.isArray(data.packageOthersDTOList)) {
         const backendRows = data.packageOthersDTOList;
-
-        if (termsAndConditions.length > 0) {
-          const mergedOthersList = termsAndConditions.map((term) => {
-            const backendItem = backendRows.find(
-              (backend) => backend.otherId === term.termsAndConditionsId
-            );
-            return {
-              otherId: term.termsAndConditionsId,
-              type: term.description,
-              descriptionType: term.descriptionType,
-              termsCode: term.termsCode,
-              isDeleted: backendItem ? (backendItem.isDeleted === true || backendItem.isDeleted === "true") : true,
-            };
-          });
-          setPackageOthersDTOList(mergedOthersList);
-        }
 
         // Custom rows — bucketed by descriptionType (1/2/3).
         const customs = backendRows.filter((r) => !r.otherId && r.customText);
@@ -1613,20 +1591,14 @@ const PackageReg = () => {
         item.packageOthersDTOList &&
         Array.isArray(item.packageOthersDTOList)
       ) {
-        item.packageOthersDTOList.forEach((other, index) => {
-          // Rows picked from the master list carry otherId; typed rows carry
-          // their own text and no otherId.
-          if (other.otherId) {
-            formDataPayload.append(
-              `packageOthersDTOList[${index}].otherId`,
-              other.otherId
-            );
-          } else {
-            formDataPayload.append(
-              `packageOthersDTOList[${index}].customText`,
-              other.customText || ""
-            );
-          }
+        // Typed rows only. Rows from the master list (otherId) are not copied;
+        // the backend adds the mandatory ones for the country.
+        const typedRows = item.packageOthersDTOList.filter((o) => !o.otherId);
+        typedRows.forEach((other, index) => {
+          formDataPayload.append(
+            `packageOthersDTOList[${index}].customText`,
+            other.customText || ""
+          );
           if (other.descriptionType != null) {
             formDataPayload.append(
               `packageOthersDTOList[${index}].descriptionType`,

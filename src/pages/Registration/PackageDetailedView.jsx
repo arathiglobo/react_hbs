@@ -373,7 +373,7 @@ export default function PackageDetailedView() {
                     {pkg.inclusions && pkg.inclusions.length > 0 ? (
                       <ul style={{ marginBottom: 0, paddingLeft: "18px" }}>
                         {pkg.inclusions.map((i) => (
-                          <li key={i.otherId}>{i.description}</li>
+                          <li key={i.otherId} style={{ whiteSpace: "pre-line" }}>{i.description}</li>
                         ))}
                       </ul>
                     ) : (
@@ -395,7 +395,7 @@ export default function PackageDetailedView() {
                     {pkg.exclusions && pkg.exclusions.length > 0 ? (
                       <ul style={{ marginBottom: 0, paddingLeft: "18px" }}>
                         {pkg.exclusions.map((i) => (
-                          <li key={i.otherId}>{i.description}</li>
+                          <li key={i.otherId} style={{ whiteSpace: "pre-line" }}>{i.description}</li>
                         ))}
                       </ul>
                     ) : (
@@ -418,7 +418,7 @@ export default function PackageDetailedView() {
                     pkg.termsAndConditions.length > 0 ? (
                       <ul style={{ marginBottom: 0, paddingLeft: "18px" }}>
                         {pkg.termsAndConditions.map((i) => (
-                          <li key={i.otherId}>{i.description}</li>
+                          <li key={i.otherId} style={{ whiteSpace: "pre-line" }}>{i.description}</li>
                         ))}
                       </ul>
                     ) : (
